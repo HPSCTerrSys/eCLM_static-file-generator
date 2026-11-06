@@ -10,7 +10,7 @@ the necessary compilations in this repository can be performed consistently. It 
 If you are on a [JSC](https://www.fz-juelich.de/en/ias/jsc) machine, it will be very useful to set this data path:
 
 ```
-export CSMDATA="/p/largedata2/detectdata/CentralDB/projects/z04"
+export CSMDATA="/p/data1/detectdata/CentralDB/projects/z04/working_directory"
 ```
 
 If not, you'll have to get the relevant raw data at the respective steps and either set `$CSMDATA` to a different path or replace it with your respective local directory.

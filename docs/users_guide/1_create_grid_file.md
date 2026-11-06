@@ -12,7 +12,7 @@ The gridfile will contain arrays of longitudes and latitudes of the gridboxes' c
 The simulation domain is the EURO-CORDEX pan-European domain, which at high latitudes, for the Earth's canonical curvilinear grid, has significant convergence of the zonal dimension with increasing latitude.
 Therefore we *rotate* the grid (of a same size) centred at the equator to the pan-European domain.
 
-Grid files are available on the JSC machines in the DETECT CentralDB below `/p/largedata2/detectdata/CentralDB/projects/z04/detect_grid_specs/grids/` (`$CSMDATA/detect_grid_specs/grids`).
+Grid files are available on the JSC machines in the DETECT CentralDB below `/p/data1/detectdata/CentralDB/projects/z04/working_directory/detect_grid_specs/grids/` (`$CSMDATA/detect_grid_specs/grids`).
 This is part of a Git repository that is also available [here](https://gitlab.jsc.fz-juelich.de/detect/detect_z03_z04/detect_grid_specification).
 
 ## Rectilinear grid ##

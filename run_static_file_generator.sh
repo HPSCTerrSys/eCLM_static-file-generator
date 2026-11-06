@@ -76,7 +76,7 @@ for var in GRIDNAME ACCOUNT PARTITION; do
     fi
 done
 
-CSMDATA="${CSMDATA:-/p/largedata2/detectdata/CentralDB/projects/z04}"
+CSMDATA="${CSMDATA:-/p/data1/detectdata/CentralDB/projects/z04/working_directory}"
 
 # --- Validate grid-type-specific arguments ---
 case "$GRID_TYPE" in
