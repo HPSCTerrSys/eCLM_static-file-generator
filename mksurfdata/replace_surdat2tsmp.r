@@ -37,6 +37,11 @@ lhomllc <- F
 fnamerefext <- Sys.getenv("ICONEXT", paste0(icondir,"EUR-3_R13B07_v20260423-00_DOM01_external_parameter.HWSD2-SOILTYP_9_5.nc"))
 lurb <- T # modify urban parameter
 
+# lakes: T = eCLM lake landunit (PCT_LAKE=100, LAKEDEPTH=DEPTH_LK) on the ICON lake mask (FR_LAKE >= FRLAKE_THRHLD)
+#        F = GlobCover water bodies as wetland, PCT_LAKE=0
+llake_icon <- as.logical(Sys.getenv("LAKE_ICON", "F"))
+frlake_thrhld <- as.numeric(Sys.getenv("FRLAKE_THRHLD", "0.5"))
+
 # landuseparameter
 l_pftparam = T
 
@@ -507,6 +512,27 @@ if (llc) {
 
  } # lhomllc
 
+ ## lakes from ICON lake mask
+ if (llake_icon) {
+  ff <- nc_open(fnamerefext)
+  frlake_ref <- ncvar_get(ff,"FR_LAKE")
+  depthlk_ref <- ncvar_get(ff,"DEPTH_LK")
+  nc_close(ff)
+  ff <- nc_open(fnameraw)
+  lakedepth_new <- ncvar_get(ff,"LAKEDEPTH")
+  nc_close(ff)
+
+  ind_lake <- which(frlake_ref >= frlake_thrhld)
+  pct_natveg_new[ind_lake] <- 0
+  pct_crop_new[ind_lake] <- 0
+  pct_wetland_new[ind_lake] <- 0
+  pct_glacier_new[ind_lake] <- 0
+  pct_urban_new[ind_lake,] <- 0
+  pct_lake_new[ind_lake] <- 100
+  lakedepth_new[ind_lake] <- depthlk_ref[ind_lake]
+  print(paste0("ICON lake mask (FR_LAKE >= ",frlake_thrhld,"): ",length(ind_lake)," cells with PCT_LAKE=100"))
+ } # llake_icon
+
  ## Save files
  # copy files
  if (!file.exists(filenamenew))
@@ -522,6 +548,7 @@ if (llc) {
  buffer <- ncvar_put(ff,"PCT_URBAN",pct_urban_new)
  buffer <- ncvar_put(ff,"PCT_NAT_PFT",pct_nat_pft_new)
  buffer <- ncvar_put(ff,"PCT_CFT",pct_cft_new)
+ if (llake_icon) buffer <- ncvar_put(ff,"LAKEDEPTH",lakedepth_new)
  nc_close(ff)
 
  print("Wrote land cover into surface-file")
