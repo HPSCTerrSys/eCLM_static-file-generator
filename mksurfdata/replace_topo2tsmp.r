@@ -9,18 +9,20 @@ require(ncdf4)
 ## Settings
 ########
 
-dirname <- "/p/scratch/cslts/poll1/sim/euro-cordex/tsmp2_workflow-engine/dta/geo/"
+# Settings can be overwritten by environment variables (see run_static_EUR-3.sh)
+outdir <- Sys.getenv("OUTDIR", "/p/scratch/cslts/poll1/git/eCLM_static-file-gen_EUR-3/static_EUR-3_R13B07/")
+icondir <- Sys.getenv("ICONDIR", "/p/scratch/cslts/poll1/git/eCLM_static-file-gen_EUR-3/icon-grid/")
 
-# Reference eCLM domainfile 
-#fnameraw <- paste0(dirname,"eclm/static/topo/topodata_0.9x1.25_USGS_070110_stream_c151201.nc")
-fnameraw <- paste0(dirname,"eclm/static/topo/topodata_dummy.nc") # created with ncgen based on topofile above
+# Reference eCLM topo file
+# dummy on the ICON grid (lat=1, lon=ncell), created with ncgen (see run_static_EUR-3.sh)
+fnameraw <- Sys.getenv("TOPOFILE_RAW", paste0(outdir,"topo/topodata_dummy.nc"))
 
-# New/Modified eCLM domainfile
-fnamenew <- paste0(dirname,"eclm/static/topo/topodata_ICON-aster_stream_c250101.nc")
+# New/Modified eCLM topo file
+fnamenew <- Sys.getenv("TOPOFILE_NEW", paste0(outdir,"topo/topodata_EUR-3_R13B07-merit_stream_c261015.nc"))
 
 # Reference files (ICON grid and external parameter)
-fnameref <- paste0(dirname,"icon/static/europe011_DOM01.nc")
-fnamerefext <-  paste0(dirname,"icon/static/external_parameter_icon_europe011_DOM01_tiles.nc")
+fnameref <- Sys.getenv("ICONGRID", paste0(icondir,"EUR-3_R13B07_v20260423-00_DOM01.nc"))
+fnamerefext <- Sys.getenv("ICONEXT", paste0(icondir,"EUR-3_R13B07_v20260423-00_DOM01_external_parameter.HWSD2-SOILTYP_9_5.nc"))
 
 ########
 ## Start of Program

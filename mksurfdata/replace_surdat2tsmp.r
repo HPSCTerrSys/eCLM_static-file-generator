@@ -9,30 +9,32 @@ require(ncdf4)
 ## Settings
 ########
 
-dirname <- "/p/scratch/cslts/poll1/sim/euro-cordex/tsmp2_workflow-engine/dta/geo/"
+# Settings can be overwritten by environment variables (see run_static_EUR-3.sh)
+outdir <- Sys.getenv("OUTDIR", "/p/scratch/cslts/poll1/git/eCLM_static-file-gen_EUR-3/static_EUR-3_R13B07/")
+icondir <- Sys.getenv("ICONDIR", "/p/scratch/cslts/poll1/git/eCLM_static-file-gen_EUR-3/icon-grid/")
 
-# Reference eCLM surface file 
-fnameraw <- paste0(dirname,"eclm/static/surfdata_ICON-11_hist_16pfts_Irrig_CMIP6_simyr2000_c230302.nc")
-#filenameref <- "/p/scratch/cslts/poll1/sim/euro-cordex/tsmp2_workflow-engine/dta/geo/eclm/static/surfdata_ICON-11_hist_16pfts_Irrig_CMIP6_simyr2000_c230302.nc"
+# Reference eCLM surface file (output of mksurfdata)
+fnameraw <- Sys.getenv("SURFFILE_RAW", paste0(outdir,"surfdata_EUR-3_R13B07_hist_16pfts_Irrig_CMIP6_simyr2005_c261015.nc"))
 
 # New/Modified eCLM surface file
-filenamenew <- paste0(dirname,"eclm/static/surfdata_ICON-11_hist_16pfts_Irrig_CMIP6_simyr2000_c230302_gcvurb-pfsoil.nc")
+filenamenew <- Sys.getenv("SURFFILE_NEW", paste0(outdir,"surfdata_EUR-3_R13B07_hist_16pfts_Irrig_CMIP6_simyr2005_c261015_gcvurb.nc"))
 
 # soil characteristics
-lsoil <- T 
+# T: PCT_SAND/PCT_CLAY from SOILFILE (e.g. mksoiltex_soilgrids_icon.py), F: keep mksurfdata values
+lsoil <- as.logical(Sys.getenv("LSOIL", "F"))
 lhomsoil <- F
 # PCT_Sand-Clay needs to be processed on the ICON grid
 # -> currrently interpolated from TSMP1
 # cdo -select,name=PCT_CLAY,PCT_SAND /p/scratch/cjjsc39/poll1/sim/DETECT_EUR-11_ECMWF-ERA5_evaluation_r1i1p1_FZJ-COSMO5-01-CLM3-5-0-ParFlow3-12-0_vtest/geo/TSMP_EUR-11/static/clm/surfdata_CLM_EUR-11_TSMP_FZJ-IBG3_CLMPFLDomain_444x432.nc pct_sand-clay.nc
 # cdo remap,/p/scratch/cslts/poll1/sim/euro-cordex/tsmp2_workflow-engine/dta/geo/oasis/static-ressources/clm_grid_masked.txt,/p/scratch/cslts/poll1/sim/euro-cordex/tsmp2_workflow-engine/dta/geo/oasis/static-ressources/nn/rmp_gpfl_to_gclm_DISTWGT.nc -setgrid,/p/scratch/cslts/poll1/sim/euro-cordex/tsmp2_workflow-engine/dta/geo/oasis/static-ressources/pfl_grid.txt pct_sand-clay.nc pct_sand-clay_remapped.nc
-filesoil <- "/p/scratch/cslts/poll1/sim/euro-cordex/tsmp2_workflow-engine/dta/geo/eclm/static/test/pct_sand-clay_remapped.nc"
+filesoil <- Sys.getenv("SOILFILE", "/p/scratch/cslts/poll1/sim/euro-cordex/tsmp2_workflow-engine/dta/geo/eclm/static/test/pct_sand-clay_remapped.nc")
 #filenamenew <- "/p/scratch/cslts/poll1/sim/euro-cordex/tsmp2_workflow-engine/dta/geo/eclm/static/surfdata_ICON-11_hist_16pfts_Irrig_CMIP6_simyr2000_c230302_hom.nc"
 #filesoil <- "/p/scratch/cslts/poll1/sim/euro-cordex/tsmp2_workflow-engine/dta/geo/eclm/static/test/pct_sand-clay_remapped.nc"
 
 # land cover
 llc <- T
 lhomllc <- F
-fnamerefext <-  paste0(dirname,"icon/static/external_parameter_icon_europe011_DOM01_tiles.nc")
+fnamerefext <- Sys.getenv("ICONEXT", paste0(icondir,"EUR-3_R13B07_v20260423-00_DOM01_external_parameter.HWSD2-SOILTYP_9_5.nc"))
 lurb <- T # modify urban parameter
 
 # landuseparameter
@@ -42,18 +44,22 @@ l_pftparam = T
 ## Start of Program
 ########
 
-# read in variables
-ff <- nc_open(filesoil)
-pct_clay <- ncvar_get(ff,"PCT_CLAY")
-pct_sand <- ncvar_get(ff,"PCT_SAND")
-nc_close(ff)
-
+# copy reference file, all blocks below write into the new file
+if (!file.exists(filenamenew))
+        system(paste0("cp ",fnameraw," ",filenamenew))
 
 ###
 # Soil Characteristics
 ###
 
 if (lsoil) {
+
+# read in variables
+ff <- nc_open(filesoil)
+pct_clay <- ncvar_get(ff,"PCT_CLAY")
+pct_sand <- ncvar_get(ff,"PCT_SAND")
+nc_close(ff)
+
 if (lhomsoil) {
  pct_clay_mod <- array(30,dim(pct_clay))
  pct_sand_mod <- array(30,dim(pct_sand))

@@ -9,33 +9,28 @@ require(ncdf4)
 ## Settings
 ########
 
-dirname <- "/p/scratch/cslts/poll1/sim/euro-cordex/tsmp2_workflow-engine/dta/geo/"
+# Settings can be overwritten by environment variables (see run_static_EUR-3.sh)
+outdir <- Sys.getenv("OUTDIR", "/p/scratch/cslts/poll1/git/eCLM_static-file-gen_EUR-3/static_EUR-3_R13B07/")
+icondir <- Sys.getenv("ICONDIR", "/p/scratch/cslts/poll1/git/eCLM_static-file-gen_EUR-3/icon-grid/")
 
-# Reference eCLM domainfile 
-fnameraw <- paste0(dirname,"eclm/static/domain.lnd.ICON-11_ICON-11.230302.nc")
-#fnameraw <- "/p/scratch/cslts/poll1/sim/euro-cordex/eur-0275_icon-eclm_testcase/eur-0275_icon-eclm_testcase/geo/static/eclm/domain.lnd.R13B07_R13B07.240419.nc"
+# Reference eCLM domainfile (output of gen_domain)
+fnameraw <- Sys.getenv("DOMFILE_RAW", paste0(outdir,"domain.lnd.EUR-3_R13B07_EUR-3_R13B07.261015.nc"))
 
 # New/Modified eCLM domainfile
-fnamenew <- paste0(dirname,"eclm/static/domain.lnd.ICON-11_ICON-11.230302_landlake.nc")
-#fnamenew <- "/p/scratch/cslts/poll1/sim/euro-cordex/eur-0275_icon-eclm_testcase/eur-0275_icon-eclm_testcase/geo/static/eclm/domain.lnd.R13B07_R13B07.240419_land.nc"
-
+fnamenew <- Sys.getenv("DOMFILE_NEW", paste0(outdir,"domain.lnd.EUR-3_R13B07_EUR-3_R13B07.261015_landlake.nc"))
 
 # Reference files (ICON grid and external pareameter)
 l_hom <- F # all grid points active (reference needed)
-fnameref <- paste0(dirname,"icon/static/europe011_DOM01.nc")
-fnamerefext <-  paste0(dirname,"icon/static/external_parameter_icon_europe011_DOM01_tiles.nc")
-#fnameref <- "/p/scratch/cslts/poll1/sim/euro-cordex/eur-0275_icon-eclm_testcase/eur-0275_icon-eclm_testcase/geo/static/icon/EUR-R13B07_2473796_grid_inclbrz_v1.nc"
-#fnamerefext <- "/p/scratch/cslts/poll1/sim/euro-cordex/eur-0275_icon-eclm_testcase/eur-0275_icon-eclm_testcase/geo/static/icon/external_parameter_icon_EUR-R13B07_2473796_grid_inclbrz_v1.nc"
+fnameref <- Sys.getenv("ICONGRID", paste0(icondir,"EUR-3_R13B07_v20260423-00_DOM01.nc"))
+fnamerefext <- Sys.getenv("ICONEXT", paste0(icondir,"EUR-3_R13B07_v20260423-00_DOM01_external_parameter.HWSD2-SOILTYP_9_5.nc"))
 
 # 
 l_rm_iconlake <- F
-fnamenewext <-  paste0(dirname,"icon/static/external_parameter_icon_europe011_DOM01_tiles_nolakes.nc")
-#fnamenewext <- "/p/scratch/cslts/poll1/sim/euro-cordex/eur-0275_icon-eclm_testcase/eur-0275_icon-eclm_testcase/geo/static/icon/external_parameter_icon_EUR-R13B07_2473796_grid_inclbrz_v1_allland.nc"
+fnamenewext <- paste0(outdir,sub(".nc$","_nolakes.nc",basename(fnamerefext)))
 
 # 
 l_oas_mask <- F
-fnameoasmask <-  paste0(dirname,"oasis/static/masks_lakes_rev.nc")
-#fnameoasmask <- "/p/scratch/cslts/poll1/sim/euro-cordex/tsmp2_workflow-engine/dta/geo/oasis/static/masks_lakes_rev.nc"
+fnameoasmask <- paste0(outdir,"masks.nc")
 
 ########
 ## Start of Program
