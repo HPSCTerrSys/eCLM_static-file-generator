@@ -1,0 +1,14 @@
+*.log
+*.o
+*.mod
+*.nc
+*.swp
+docs/_build/*
+logs/
+.buildbin/
+icon-grid/
+static_*/
+mkmapdata/logs/
+gen_domain_files/gen_domain
+mksurfdata/mksurfdata_map
+mksurfdata/surfdata_*
