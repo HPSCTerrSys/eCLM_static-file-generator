@@ -42,7 +42,7 @@ fnameoasmask <-  paste0(dirname,"oasis/static/masks_lakes_rev.nc")
 ########
 
 # const
-r_earth <- 6371000 # can vary with lon/lat
+r_earth <- 6371229 # sphere radius of ICON grid (global attribute semi_major_axis)
 
 ## Read in actual grid
 
@@ -111,8 +111,8 @@ lonc_new[lonc_new< 0] = lonc_new[lonc_new< 0]+360
 lonv_new <- lonv_raw
 lonv_new[lonv_new< 0] = lonv_new[lonv_new< 0]+360
 
-# transform to radian
-area_new <- area_ref/r_earth
+# transform to radian^2 (ICON cell_area is given in m^2)
+area_new <- area_ref/r_earth^2
 
 frlake_new <- array(0,dim(frlake_ref))
 

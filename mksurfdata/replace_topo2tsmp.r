@@ -41,13 +41,20 @@ nc_close(ff)
 ff <- nc_open(fnamerefext)
 # frland_ref <- ncvar_get(ff,"FR_LAND")
 # frlake_ref <- ncvar_get(ff,"FR_LAKE")
-lonc_ref <- ncvar_get(ff,"clon")
-latc_ref <- ncvar_get(ff,"clat")
+lonc_ref <- ncvar_get(ff,"lon") # degrees (clon/clat are in radians)
+latc_ref <- ncvar_get(ff,"lat")
 topo_ref <- ncvar_get(ff,"topography_c")
 nc_close(ff)
 
 #
 mask_new <- array(1,dim(mask_raw))
+
+# const
+r_earth <- 6371229 # sphere radius of ICON grid (global attribute semi_major_axis)
+
+# transform longitudes to 0..360 and area to radian^2 (ICON cell_area is given in m^2)
+lonc_ref[lonc_ref < 0] <- lonc_ref[lonc_ref < 0] + 360
+area_ref <- area_ref/r_earth^2
 
 # 
 if (length(topo_raw) != length(topo_ref)){ warning("Topography fields do not match!") }
