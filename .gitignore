@@ -12,3 +12,4 @@ mkmapdata/logs/
 gen_domain_files/gen_domain
 mksurfdata/mksurfdata_map
 mksurfdata/surfdata_*
+__pycache__/

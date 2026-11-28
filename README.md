@@ -131,3 +131,24 @@ bash prepare_ERA5_v2.sh
 ``` 
 Note: This worfklow is not fully tested.
 
+
+## ICON EUR-3 (R13B07) workflow
+
+Static files for eCLM on the ICON grid `icon-grid/EUR-3_R13B07_v20260423-00_DOM01.nc` with the land-sea mask of
+`icon-grid/EUR-3_R13B07_v20260423-00_DOM01_external_parameter.HWSD2-SOILTYP_9_5.nc` (FR_LAND+FR_LAKE >= 0.5).
+Environment: Stages/2026 (`env_build_2026.sh`, `ifort` is mapped to `ifx`).
+
+```
+# 1) SCRIP file (corners from clat/clon_vertices, area in radians^2)
+python mkmapgrids/ICON_SCRIP.py --ifile icon-grid/EUR-3_R13B07_v20260423-00_DOM01.nc --ofile mkmapgrids/EUR-3_R13B07_SCRIP.nc
+# 2) mapping weights, one job per raw grid (conservative, bilinear fallback)
+cd mkmapdata && bash submit_mkmapdata_icon.sh 261015 && cd ..
+# 3) gen_domain, mksurfdata, SoilGrids texture, TSMP2 replacement scripts, lateral boundary cut
+sbatch run_static_icon.sh            # or e.g. STEPS="soil replace halo" sbatch run_static_icon.sh
+```
+
+Output in `static_EUR-3_R13B07/`; the `_halo` files exclude the first 40504 cells (refin_c_ctrl 1..4,
+i.e. the ICON lateral boundary rows), consistent with the coupled cells in ICON.
+Soil texture (PCT_SAND, PCT_CLAY) is taken from SoilGrids250m v2017 (`mksurfdata/mksoiltex_soilgrids_icon.py`),
+land cover from the GLOBCOVER2009 classes of the ICON external parameters (`replace_surdat2tsmp.r`),
+topography from `topography_c` of the external parameters (`replace_topo2tsmp.r`).

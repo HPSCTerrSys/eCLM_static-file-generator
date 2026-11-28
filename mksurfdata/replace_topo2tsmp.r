@@ -9,12 +9,12 @@ require(ncdf4)
 ## Settings
 ########
 
-# Settings can be overwritten by environment variables (see run_static_EUR-3.sh)
+# Settings can be overwritten by environment variables (see run_static_icon.sh)
 outdir <- Sys.getenv("OUTDIR", "/p/scratch/cslts/poll1/git/eCLM_static-file-gen_EUR-3/static_EUR-3_R13B07/")
 icondir <- Sys.getenv("ICONDIR", "/p/scratch/cslts/poll1/git/eCLM_static-file-gen_EUR-3/icon-grid/")
 
 # Reference eCLM topo file
-# dummy on the ICON grid (lat=1, lon=ncell), created with ncgen (see run_static_EUR-3.sh)
+# dummy on the ICON grid (lat=1, lon=ncell), created with ncgen (see run_static_icon.sh)
 fnameraw <- Sys.getenv("TOPOFILE_RAW", paste0(outdir,"topo/topodata_dummy.nc"))
 
 # New/Modified eCLM topo file
