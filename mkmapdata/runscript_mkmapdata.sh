@@ -25,7 +25,7 @@ export GRIDFILE="../mkmapgrids/EUR-R13B05_199920_grid_SCRIP.nc"
 ###
 
 ### Path to the raw files downloaded from the clm website
-rawpath="/p/largedata2/detectdata/CentralDB/projects/z04/lnd/clm2/mappingdata/grids"
+rawpath="/p/data1/detectdata/CentralDB/projects/z04/working_directory/lnd/clm2/mappingdata/grids"
 ###
 
 OUTPUT="$PWD"
