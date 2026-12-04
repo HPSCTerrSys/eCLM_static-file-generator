@@ -21,6 +21,12 @@ The `mkcropsite/mkcropsite.py` script automates this workflow.
 | `PCT_URBAN` (all density classes)        | derived                      | **0 %**                                         |
 | `PCT_NAT_PFT`                            | mixed PFT distribution       | **100 % C3 non-arctic grass** (natpft index 13) |
 | `PCT_CFT`                                | mixed crop distribution      | **100 % of the user-specified CFT**             |
+| `CONST_FERTNITRO_CFT`                    | inherited from input         | optionally set with `--fert-nitro`              |
+
+`CONST_FERTNITRO_CFT` is preserved from the input file unless
+`--fert-nitro` is given.  The script warns if the inherited value for the
+selected CFT is zero or invalid, because the source file may not contain
+fertilizer information for that CFT.
 
 All other variables (soil texture, topography, emission factors,
 monthly LAI, urban building parameters, …) are preserved unchanged
@@ -62,7 +68,8 @@ python mkcropsite/mkcropsite.py <surfdata.nc> --list-crops
 ### 3. Run the script
 
 ```bash
-python mkcropsite/mkcropsite.py <surfdata.nc> --crop-type <CFT> [-o output.nc]
+python mkcropsite/mkcropsite.py <surfdata.nc> --crop-type <CFT> [-o output.nc] \
+    [--fert-nitro G_N_M2_YR]
 ```
 
 The `--crop-type` argument accepts either the integer CFT index or a
@@ -77,6 +84,9 @@ python mkcropsite/mkcropsite.py surfdata.nc --crop-type "winter wheat rainfed"
 
 # Custom output name:
 python mkcropsite/mkcropsite.py surfdata.nc --crop-type 21 -o surfdata_winterwheat.nc
+
+# Set an explicit fertilizer rate for the selected crop:
+python mkcropsite/mkcropsite.py surfdata.nc --crop-type 21 --fert-nitro 30
 ```
 
 The script prints a summary of the applied changes and writes a **new

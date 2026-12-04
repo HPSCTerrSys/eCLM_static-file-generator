@@ -11,6 +11,9 @@ modifications:
    after step 1, but is kept internally consistent.
 3. **Crop type** – sets a single user-chosen Crop Functional Type (CFT) to
    100 % of the crop landunit; all other CFTs are zeroed out.
+4. **Fertilizer** – optionally sets `CONST_FERTNITRO_CFT` for the selected
+   CFT with `--fert-nitro`.  If omitted, the value from the input file is
+   kept; a warning is printed if that value is zero or invalid.
 
 A sanity check rejects regional (multi-cell) files – only single-site files
 (`lsmlat = lsmlon = 1`) are accepted.
@@ -18,7 +21,8 @@ A sanity check rejects regional (multi-cell) files – only single-site files
 ## Usage
 
 ```bash
-python mkcropsite.py <surfdata.nc> --crop-type <CFT> [-o output.nc]
+python mkcropsite.py <surfdata.nc> --crop-type <CFT> [-o output.nc] \
+    [--fert-nitro G_N_M2_YR]
 ```
 
 ### Arguments
@@ -28,6 +32,7 @@ python mkcropsite.py <surfdata.nc> --crop-type <CFT> [-o output.nc]
 | `surfdata.nc`       | Input CLM5 single-site surface data file                                                               |
 | `--crop-type <CFT>` | Crop type as CFT global index (15–78) **or** a case-insensitive name substring (e.g. `"winter wheat"`) |
 | `-o output.nc`      | Output file path (default: `<input_stem>_<crop_name>.nc` next to the input)                            |
+| `--fert-nitro`      | Fertilizer rate for the selected CFT in gN/m²/yr                                                      |
 | `--list-crops`      | Print all CFT types present in the file and exit                                                       |
 
 ### Examples
@@ -41,6 +46,9 @@ python mkcropsite.py surfdata.nc --crop-type "winter wheat rainfed"
 
 # Spring wheat, custom output name:
 python mkcropsite.py surfdata.nc --crop-type 19 -o surfdata_springwheat.nc
+
+# Set an explicit fertilizer rate for the selected crop:
+python mkcropsite.py surfdata.nc --crop-type 21 --fert-nitro 30
 
 # List all CFT types available in the file:
 python mkcropsite.py surfdata.nc --list-crops
@@ -92,5 +100,8 @@ python mkcropsite.py surfdata.nc --list-crops
 
 - The script writes a **new output file** (a copy of the input) and does not
   modify the original.
+- `CONST_FERTNITRO_CFT` is kept from the input unless `--fert-nitro` is given.
+  The script warns if the inherited value for the selected CFT is zero or
+  invalid.
 - All other variables (soil texture, topography, emission factors, etc.) are
   left unchanged.  Adjust them separately if needed.

@@ -3,18 +3,22 @@
 mkcropsite.py – Convert a single-site CLM5 surface data file to a crop-site
 configuration representing a uniform agricultural field.
 
-Three modifications are applied:
+Modifications applied:
   1. Land cover  – all major landunits set to Cropland (PCT_CROP = 100 %).
   2. Natural PFT – natural vegetation landunit set to 100 % C3 non-arctic grass
                    (natpft index 13).  This landunit carries zero weight after
                    step 1 but is kept consistent.
   3. Crop type   – a single user-specified Crop Functional Type (CFT) is set to
                    100 % of the crop landunit; all other CFTs are zeroed out.
+  4. Fertilizer  – optionally sets CONST_FERTNITRO_CFT for the selected CFT
+                   with --fert-nitro.  If omitted, the input value is kept and
+                   a warning is printed when it is zero.
 
 Only single-site files (lsmlat = lsmlon = 1) are accepted.
 
 Usage:
     python mkcropsite.py <surfdata.nc> --crop-type <CFT> [-o output.nc]
+    python mkcropsite.py <surfdata.nc> --crop-type <CFT> --fert-nitro 30
     python mkcropsite.py <surfdata.nc> --list-crops
 """
 
@@ -176,6 +180,9 @@ Examples:
   # Set crop type by name (case-insensitive substring):
   python mkcropsite.py surfdata.nc --crop-type "winter wheat rainfed"
 
+  # Set an explicit fertilizer rate for the selected crop:
+  python mkcropsite.py surfdata.nc --crop-type 21 --fert-nitro 30
+
   # Custom output file name:
   python mkcropsite.py surfdata.nc --crop-type 19 -o surfdata_soybean.nc
 
@@ -191,10 +198,24 @@ Examples:
     parser.add_argument("-o", "--output", default=None,
                         help="Output file path "
                              "(default: <input_stem>_<crop_name>.nc next to input)")
+    parser.add_argument(
+        "--fert-nitro",
+        type=float,
+        default=None,
+        metavar="G_N_M2_YR",
+        help=(
+            "Fertilizer rate for the selected CFT in gN/m2/yr. "
+            "If omitted, CONST_FERTNITRO_CFT is kept from the input file."
+        ),
+    )
     parser.add_argument("--list-crops", action="store_true",
                         help="List all CFT types present in the file and exit")
 
     args = parser.parse_args()
+    if args.fert_nitro is not None and (
+        not np.isfinite(args.fert_nitro) or args.fert_nitro < 0
+    ):
+        parser.error("--fert-nitro must be a finite value >= 0")
 
     # ------------------------------------------------------------------
     # Validate input file
@@ -224,6 +245,14 @@ Examples:
         if args.crop_type is None:
             parser.error("--crop-type is required (or use --list-crops).")
 
+        if (
+            args.fert_nitro is not None
+            and "CONST_FERTNITRO_CFT" not in nc.variables
+        ):
+            print("Error: --fert-nitro was given, but CONST_FERTNITRO_CFT "
+                  "is not present in the input file.")
+            sys.exit(1)
+
         # Resolve crop type
         cft_global, cft_pos = resolve_crop_type(args.crop_type, cft_indices)
 
@@ -234,6 +263,26 @@ Examples:
                   "not found in file.")
             sys.exit(1)
         c3grass_pos = natpft_list.index(C3GRASS_NATPFT)
+
+        # Read the fertilizer value inherited from the input file.
+        fert_input = None
+        if "CONST_FERTNITRO_CFT" in nc.variables:
+            fert_var = nc.variables["CONST_FERTNITRO_CFT"]
+            fert_input = float(
+                np.ma.filled(fert_var[cft_pos, ...], np.nan).ravel()[0]
+            )
+
+    if (
+        args.fert_nitro is None
+        and fert_input is not None
+        and (not np.isfinite(fert_input) or fert_input == 0)
+    ):
+        print(
+            "Warning: CONST_FERTNITRO_CFT for the selected CFT "
+            f"({cft_global}) is zero or invalid in the input file. "
+            "Use --fert-nitro to set a crop fertilizer rate explicitly.",
+            file=sys.stderr,
+        )
 
     # ------------------------------------------------------------------
     # Determine output path and copy input
@@ -278,7 +327,15 @@ Examples:
         pct_cft[:] = 0.0
         pct_cft[cft_pos, 0, 0] = 100.0
 
-        # 4. Provenance attributes
+        # 4. Fertilizer rate for the selected CFT
+        fert_value = fert_input
+        if args.fert_nitro is not None:
+            nc.variables["CONST_FERTNITRO_CFT"][cft_pos, ...] = (
+                args.fert_nitro
+            )
+            fert_value = args.fert_nitro
+
+        # 5. Provenance attributes
         timestamp = datetime.datetime.now(datetime.timezone.utc).strftime(
             "%Y-%m-%d %H:%M:%S UTC"
         )
@@ -333,6 +390,13 @@ Examples:
           f"(natpft index {C3GRASS_NATPFT})")
     print(f"  [3] Crop type   : 100 % {cft_name} "
           f"(CFT global index {cft_global}, array position {cft_pos})")
+    if args.fert_nitro is not None:
+        fert_text = f"{args.fert_nitro:g} gN/m2/yr (from --fert-nitro)"
+    elif fert_value is None or not np.isfinite(fert_value):
+        fert_text = "CONST_FERTNITRO_CFT not available"
+    else:
+        fert_text = f"{fert_value:g} gN/m2/yr (kept from input)"
+    print(f"  [4] Fertilizer  : {fert_text}")
     print()
     print(f"Output: {out_path}")
 
