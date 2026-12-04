@@ -671,6 +671,7 @@ Examples:
             ('zbedrock',  'm diff',           'RdBu_r'),
             ('SLOPE',     'deg diff',         'RdBu_r'),
             ('STD_ELEV',  'm diff',           'RdBu_r'),
+            ('LAKEDEPTH', 'm diff',           'RdBu_r'),
             ('peatf',     'fraction diff',    'RdBu_r'),
             ('gdp',       'unitless diff',    'RdBu_r'),
         ]
@@ -768,11 +769,10 @@ Examples:
                      for v, u in [('SOIL_COLOR', 'index'), ('mxsoil_color', 'count')]]
         create_comparison_table(axes[1, 0], soil_data, 'Soil Parameters', label1, label2)
 
-        ef_params = [('EF1_BTR', 'unitless'), ('EF1_FET', 'unitless'), ('EF1_FDT', 'unitless'),
-                     ('EF1_SHR', 'unitless'), ('EF1_GRS', 'unitless'), ('EF1_CRP', 'unitless')]
-        ef_data = [(v, get_scalar_value(nc1.variables[v]),
-                    get_scalar_value(nc2.variables[v]), u) for v, u in ef_params]
-        create_comparison_table(axes[1, 1], ef_data, 'Emission Factors', label1, label2)
+        other_params = [('LAKEDEPTH', 'm'), ('abm', 'month')]
+        other_data = [(v, get_scalar_value(nc1.variables[v]),
+                       get_scalar_value(nc2.variables[v]), u) for v, u in other_params]
+        create_comparison_table(axes[1, 1], other_data, 'Lake & Other Parameters', label1, label2)
 
         fig.suptitle('Scalar Parameters Comparison', fontsize=14, fontweight='bold')
         plt.tight_layout()
@@ -780,7 +780,7 @@ Examples:
         fig.savefig(pdf_path, bbox_inches='tight')
         section1_figures.append({
             'pdf_name': os.path.basename(pdf_path),
-            'caption': 'Comparison of scalar parameters: basic site info, land cover fractions, soil parameters, and emission factors.',
+            'caption': 'Comparison of scalar parameters: basic site info, land cover fractions, soil parameters, and lake/other parameters.',
             'base64': fig_to_base64(fig)
         })
         plt.close(fig)
@@ -1162,12 +1162,104 @@ Examples:
             })
             plt.close(fig)
 
+    # ------------------------------------------------------------------
+    # Nitrogen fertiliser comparison (CONST_FERTNITRO_CFT)
+    # ------------------------------------------------------------------
+    if ('CONST_FERTNITRO_CFT' in nc1.variables and
+            'CONST_FERTNITRO_CFT' in nc2.variables):
+        if is_regional:
+            raw_fert1 = np.array(np.ma.filled(
+                nc1.variables['CONST_FERTNITRO_CFT'][:], np.nan), dtype=float)
+            raw_fert2 = np.array(np.ma.filled(
+                nc2.variables['CONST_FERTNITRO_CFT'][:], np.nan), dtype=float)
+            n_fert = raw_fert1.shape[0]
+            fert1 = np.array([
+                float(np.nanmean(np.where(land_mask, raw_fert1[c], np.nan)))
+                for c in range(n_fert)
+            ])
+            fert2 = np.array([
+                float(np.nanmean(np.where(land_mask, raw_fert2[c], np.nan)))
+                for c in range(n_fert)
+            ])
+        else:
+            raw_fert1 = None
+            raw_fert2 = None
+            fert1 = np.asarray(get_1d_array(nc1.variables['CONST_FERTNITRO_CFT']), dtype=float)
+            fert2 = np.asarray(get_1d_array(nc2.variables['CONST_FERTNITRO_CFT']), dtype=float)
+            n_fert = min(len(fert1), len(cft_indices))
+
+        fert_mask = (fert1 > 0) | (fert2 > 0)
+        if np.any(fert_mask):
+            fert_idx = np.where(fert_mask)[0]
+            fert_labels = [CFT_NAMES.get(int(cft_indices[c]), f'CFT {cft_indices[c]}')[:25]
+                           for c in fert_idx]
+
+            fig, axes = plt.subplots(1, 2, figsize=(16, 7))
+            plot_comparison_bars(axes[0], fert_labels, fert1[fert_mask], fert2[fert_mask],
+                                 'Nitrogen Fertilizer Domain Means'
+                                 if is_regional else 'Nitrogen Fertilizer',
+                                 'gN/m\u00b2/yr', label1, label2)
+            diffs_fert = fert2[fert_mask] - fert1[fert_mask]
+            colors = [get_change_color(d, 0.01) for d in diffs_fert]
+            y_pos = range(len(fert_labels))
+            axes[1].barh(y_pos, diffs_fert, color=colors, edgecolor='#2d3748')
+            axes[1].axvline(x=0, color='black', linestyle='-', linewidth=0.5)
+            axes[1].set_yticks(y_pos)
+            axes[1].set_yticklabels(fert_labels, fontsize=8)
+            axes[1].set_xlabel('Difference (File2 \u2212 File1) [gN/m\u00b2/yr]')
+            axes[1].set_title('Nitrogen Fertilizer Change', fontsize=11, fontweight='bold')
+            axes[1].grid(axis='x', alpha=0.3)
+            plt.tight_layout()
+            pdf_path = os.path.join(pdf_dir, '04c_nitrogen_fertilizer_comparison.pdf')
+            fig.savefig(pdf_path, bbox_inches='tight')
+            section4_figures.append({
+                'pdf_name': os.path.basename(pdf_path),
+                'caption': ('Domain-mean nitrogen fertilizer comparison and change '
+                            '(non-zero CFTs only).' if is_regional else
+                            'Nitrogen fertilizer comparison and change (non-zero CFTs only).'),
+                'base64': fig_to_base64(fig)
+            })
+            plt.close(fig)
+
+            # Spatial difference maps for the most changed CFTs
+            if is_regional and raw_fert1 is not None:
+                abs_fert = np.abs(diffs_fert)
+                order = np.argsort(abs_fert)[::-1]
+                top_local = [i for i in order if abs_fert[i] > 0.01][:6]
+                top_global = [fert_idx[i] for i in top_local]
+                if top_global:
+                    ncols = 3
+                    nrows = max(1, (len(top_global) + ncols - 1) // ncols)
+                    fig, axes = plt.subplots(nrows, ncols,
+                                             figsize=(ncols * 4.2, nrows * 3.2),
+                                             squeeze=False)
+                    axes_flat = axes.flatten()
+                    for idx, g in enumerate(top_global):
+                        lbl = CFT_NAMES.get(int(cft_indices[g]), f'CFT {cft_indices[g]}')[:25]
+                        plot_diff_map(axes_flat[idx], raw_fert2[g] - raw_fert1[g],
+                                      lons, lats, f'\u0394 {lbl}', 'gN/m\u00b2/yr')
+                    for idx in range(len(top_global), len(axes_flat)):
+                        axes_flat[idx].axis('off')
+                    fig.suptitle(f'Fertilizer Difference Maps ({label2} \u2212 {label1})',
+                                 fontsize=14, fontweight='bold')
+                    plt.tight_layout()
+                    pdf_path = os.path.join(pdf_dir, '04d_fertilizer_diff_maps.pdf')
+                    fig.savefig(pdf_path, bbox_inches='tight')
+                    section4_figures.append({
+                        'pdf_name': os.path.basename(pdf_path),
+                        'caption': ('Spatial difference maps for the most changed crop types. '
+                                    'Red = increase, Blue = decrease.'),
+                        'base64': fig_to_base64(fig)
+                    })
+                    plt.close(fig)
+
     figures_data.append({
         'id': 'cft-comparison',
         'title': 'Crop Functional Types Comparison',
-        'description': ('Domain-mean CFT comparison and spatial difference maps.'
+        'description': ('Domain-mean CFT and fertilizer comparison and spatial difference maps.'
                         if is_regional else
-                        'Comparison of Crop Functional Type (CFT) distributions within the crop landunit.'),
+                        'Comparison of Crop Functional Type (CFT) distributions and fertilizer '
+                        'application rates within the crop landunit.'),
         'figures': section4_figures
     })
 
@@ -1483,9 +1575,9 @@ Examples:
             })
 
     # =========================================================================
-    # SECTION 6: Monthly LAI Comparison
+    # SECTION 6: Monthly Vegetation Comparison
     # =========================================================================
-    print("Creating Section 6: Monthly LAI Comparison...")
+    print("Creating Section 6: Monthly Vegetation Comparison...")
     section6_figures = []
 
     lai1 = np.array(nc1.variables['MONTHLY_LAI'][:], dtype=float)
@@ -1493,6 +1585,161 @@ Examples:
 
     all_pft_names = {**NATPFT_NAMES, **CFT_NAMES}
     n_pft_lai = lai1.shape[1]
+
+    # ------------------------------------------------------------------
+    # Helpers for the additional monthly vegetation variables
+    # ------------------------------------------------------------------
+    def _read_monthly_var(var_name):
+        """Read a (time, pft, lat, lon) variable from both files as float."""
+        if var_name not in nc1.variables or var_name not in nc2.variables:
+            return None, None
+        a1 = nc1.variables[var_name][:]
+        a2 = nc2.variables[var_name][:]
+        if hasattr(a1, 'mask'):
+            a1 = np.ma.filled(a1, np.nan)
+        if hasattr(a2, 'mask'):
+            a2 = np.ma.filled(a2, np.nan)
+        return np.array(a1, dtype=float), np.array(a2, dtype=float)
+
+    def _monthly_domain_means(arr):
+        """Return (12, n_pft) domain-mean values for regional or single-site data."""
+        if is_regional:
+            return np.array([
+                [float(np.nanmean(np.where(land_mask, arr[m, p], np.nan)))
+                 for p in range(arr.shape[1])]
+                for m in range(12)
+            ])
+        return np.array([
+            [float(arr[m, p, 0, 0]) for p in range(arr.shape[1])]
+            for m in range(12)
+        ])
+
+    def _active_pfts(dm1, dm2):
+        return [p for p in range(dm1.shape[1])
+                if np.any(dm1[:, p] > 0) or np.any(dm2[:, p] > 0)]
+
+    def _plot_monthly_pft_comparison(var_name, display, units, pdf_name, caption):
+        a1, a2 = _read_monthly_var(var_name)
+        if a1 is None:
+            return
+        dm1 = _monthly_domain_means(a1)
+        dm2 = _monthly_domain_means(a2)
+        active = _active_pfts(dm1, dm2)
+        n_plots = min(6, len(active))
+        if n_plots == 0:
+            return
+        months = range(12)
+        fig, axes_grid = plt.subplots(2, 3, figsize=(15, 10))
+        axes_grid = axes_grid.flatten()
+        suffix = ' (domain mean)' if is_regional else ''
+        for i, pft_idx in enumerate(active[:n_plots]):
+            pft_name = all_pft_names.get(pft_idx, f'PFT {pft_idx}')[:30]
+            ax = axes_grid[i]
+            ax.plot(months, dm1[:, pft_idx], 'o-', color='#4299e1',
+                    linewidth=2, markersize=6, label=label1)
+            ax.plot(months, dm2[:, pft_idx], 's-', color='#ed8936',
+                    linewidth=2, markersize=6, label=label2)
+            ax.fill_between(months, dm1[:, pft_idx], dm2[:, pft_idx],
+                            alpha=0.3, color='#a0aec0')
+            ax.set_xticks(months)
+            ax.set_xticklabels(MONTH_NAMES, rotation=45, ha='right', fontsize=7)
+            ax.set_ylabel(f'[{units}]')
+            ax.set_title(f'{display} \u2013 {pft_name}', fontsize=9, fontweight='bold')
+            ax.legend(fontsize=7)
+            ax.grid(alpha=0.3)
+        for i in range(n_plots, 6):
+            axes_grid[i].axis('off')
+        fig.suptitle(f'{display}{suffix} Comparison', fontsize=14, fontweight='bold')
+        plt.tight_layout()
+        pdf_path = os.path.join(pdf_dir, pdf_name)
+        fig.savefig(pdf_path, bbox_inches='tight')
+        section6_figures.append({
+            'pdf_name': os.path.basename(pdf_path),
+            'caption': caption,
+            'base64': fig_to_base64(fig)
+        })
+        plt.close(fig)
+
+    def _plot_monthly_diff_heatmap(var_name, display, units, pdf_name, caption):
+        a1, a2 = _read_monthly_var(var_name)
+        if a1 is None:
+            return
+        dm1 = _monthly_domain_means(a1)
+        dm2 = _monthly_domain_means(a2)
+        active = _active_pfts(dm1, dm2)
+        if not active:
+            return
+        shown = active[:15]
+        diff_matrix = dm2[:, shown].T - dm1[:, shown].T
+        vmax = float(np.nanmax(np.abs(diff_matrix))) or 1.0
+        fig, ax = plt.subplots(figsize=(14, 8))
+        im = ax.imshow(diff_matrix, cmap='RdBu_r', aspect='auto', vmin=-vmax, vmax=vmax)
+        ax.set_xticks(range(12))
+        ax.set_xticklabels(MONTH_NAMES)
+        ax.set_yticks(range(len(shown)))
+        ax.set_yticklabels([all_pft_names.get(p, f'PFT {p}')[:25] for p in shown],
+                           fontsize=8)
+        suffix = 'domain mean, ' if is_regional else ''
+        ax.set_title(f'{display} Difference ({suffix}{label2} \u2212 {label1})',
+                     fontsize=12, fontweight='bold')
+        plt.colorbar(im, ax=ax, label=f'{display} diff ({units})')
+        plt.tight_layout()
+        pdf_path = os.path.join(pdf_dir, pdf_name)
+        fig.savefig(pdf_path, bbox_inches='tight')
+        section6_figures.append({
+            'pdf_name': os.path.basename(pdf_path),
+            'caption': caption,
+            'base64': fig_to_base64(fig)
+        })
+        plt.close(fig)
+
+    def _plot_canopy_height_comparison():
+        top1, top2 = _read_monthly_var('MONTHLY_HEIGHT_TOP')
+        bot1, bot2 = _read_monthly_var('MONTHLY_HEIGHT_BOT')
+        if top1 is None or bot1 is None:
+            return
+        dmt1 = _monthly_domain_means(top1)
+        dmt2 = _monthly_domain_means(top2)
+        dmb1 = _monthly_domain_means(bot1)
+        dmb2 = _monthly_domain_means(bot2)
+        active = _active_pfts(dmt1, dmt2)
+        n_plots = min(3, len(active))
+        if n_plots == 0:
+            return
+        months = range(12)
+        fig, axes = plt.subplots(2, n_plots, figsize=(5 * n_plots, 8), squeeze=False)
+        suffix = ' (domain mean)' if is_regional else ''
+        for i, pft_idx in enumerate(active[:n_plots]):
+            pft_name = all_pft_names.get(pft_idx, f'PFT {pft_idx}')[:30]
+            for row, (d1, d2, label) in enumerate([
+                (dmt1, dmt2, 'Top Height'),
+                (dmb1, dmb2, 'Bottom Height'),
+            ]):
+                ax = axes[row][i]
+                ax.plot(months, d1[:, pft_idx], 'o-', color='#4299e1',
+                        linewidth=2, markersize=6, label=label1)
+                ax.plot(months, d2[:, pft_idx], 's-', color='#ed8936',
+                        linewidth=2, markersize=6, label=label2)
+                ax.fill_between(months, d1[:, pft_idx], d2[:, pft_idx],
+                                alpha=0.3, color='#a0aec0')
+                ax.set_xticks(months)
+                ax.set_xticklabels(MONTH_NAMES, rotation=45, ha='right', fontsize=7)
+                ax.set_ylabel('[m]')
+                ax.set_title(f'{label} \u2013 {pft_name}', fontsize=9, fontweight='bold')
+                ax.legend(fontsize=7)
+                ax.grid(alpha=0.3)
+        fig.suptitle(f'Canopy Heights{suffix} Comparison', fontsize=14, fontweight='bold')
+        plt.tight_layout()
+        pdf_path = os.path.join(pdf_dir, '06e_canopy_height_comparison.pdf')
+        fig.savefig(pdf_path, bbox_inches='tight')
+        section6_figures.append({
+            'pdf_name': os.path.basename(pdf_path),
+            'caption': ('Monthly canopy top and bottom height comparison for active PFTs. '
+                        'Shaded area shows the difference.'),
+            'base64': fig_to_base64(fig)
+        })
+        plt.close(fig)
+
 
     if is_regional:
         # Domain-mean LAI per PFT per month: (12, n_pft)
@@ -1632,12 +1879,26 @@ Examples:
         })
         plt.close(fig)
 
+    # Additional monthly vegetation variables: SAI and canopy heights
+    _plot_monthly_pft_comparison(
+        'MONTHLY_SAI', 'Monthly SAI', 'm\u00b2/m\u00b2', '06c_sai_comparison.pdf',
+        ('Domain-mean monthly SAI comparison for active PFTs. '
+         'Shaded area shows the difference.' if is_regional else
+         'Monthly Stem Area Index (SAI) comparison for active PFTs. '
+         'Shaded area shows the difference.'))
+    _plot_monthly_diff_heatmap(
+        'MONTHLY_SAI', 'SAI', 'm\u00b2/m\u00b2', '06d_sai_diff_heatmap.pdf',
+        ('Heatmap of domain-mean SAI differences by PFT and month. '
+         'Blue = decrease, Red = increase in File 2.'))
+    _plot_canopy_height_comparison()
+
     figures_data.append({
         'id': 'lai-comparison',
-        'title': 'Monthly LAI Comparison',
-        'description': ('Domain-mean monthly LAI timeseries comparison and difference heatmap.'
-                        if is_regional else
-                        'Comparison of monthly Leaf Area Index values for active Plant Functional Types.'),
+        'title': 'Monthly Vegetation Comparison',
+        'description': ('Domain-mean monthly LAI/SAI timeseries comparison, difference heatmaps, '
+                        'and canopy height comparison.' if is_regional else
+                        'Comparison of monthly Leaf/Stem Area Index values and canopy heights '
+                        'for active Plant Functional Types.'),
         'figures': section6_figures
     })
 
@@ -1653,6 +1914,59 @@ Examples:
         return float(np.nanmean(np.where(land_mask, d[urban_idx], np.nan)))
 
     n_urban = len(URBAN_TYPES)
+
+    def _urban_var_values(nc, var_name, level=None):
+        """Per-urban-class values for (numurbl, lat, lon) or
+        (numrad|nlevurb, numurbl, lat, lon) variables."""
+        if is_regional:
+            d = nc.variables[var_name][:]
+            if hasattr(d, 'mask'):
+                d = np.ma.filled(d, np.nan)
+            d = np.squeeze(np.array(d, dtype=float))
+            if level is not None:
+                d = d[level]
+            if d.ndim == 2:
+                return np.array([float(np.nanmean(np.where(land_mask, d, np.nan)))])
+            return np.array([
+                float(np.nanmean(np.where(land_mask, d[i], np.nan)))
+                for i in range(min(n_urban, d.shape[0]))
+            ])
+        d = np.asarray(get_1d_array(nc.variables[var_name]), dtype=float)
+        if level is not None:
+            d = d[level]
+        return np.atleast_1d(d)[:n_urban]
+
+    def _urban_panel_figure(specs, suptitle, pdf_name, caption):
+        """Create a grid of side-by-side urban-variable comparisons."""
+        panels = []
+        for spec in specs:
+            var_name, display, units, level = spec[:4]
+            scale = spec[4] if len(spec) > 4 else 1.0
+            if var_name in nc1.variables and var_name in nc2.variables:
+                panels.append((var_name, display, units, level, scale))
+        if not panels:
+            return
+        ncols = min(3, len(panels))
+        nrows = max(1, (len(panels) + ncols - 1) // ncols)
+        fig, axes = plt.subplots(nrows, ncols,
+                                 figsize=(ncols * 5.2, nrows * 4.0), squeeze=False)
+        axes_flat = axes.flatten()
+        for ax, (var_name, display, units, level, scale) in zip(axes_flat, panels):
+            v1 = _urban_var_values(nc1, var_name, level) * scale
+            v2 = _urban_var_values(nc2, var_name, level) * scale
+            plot_comparison_bars(ax, URBAN_TYPES, v1, v2, display, units, label1, label2)
+        for ax in axes_flat[len(panels):]:
+            ax.axis('off')
+        fig.suptitle(suptitle, fontsize=14, fontweight='bold')
+        plt.tight_layout()
+        pdf_path = os.path.join(pdf_dir, pdf_name)
+        fig.savefig(pdf_path, bbox_inches='tight')
+        section7_figures.append({
+            'pdf_name': os.path.basename(pdf_path),
+            'caption': caption,
+            'base64': fig_to_base64(fig)
+        })
+        plt.close(fig)
 
     if is_regional:
         pct_urban1 = np.array([_urban_dmean(nc1, 'PCT_URBAN', i) for i in range(n_urban)])
@@ -1714,20 +2028,244 @@ Examples:
     })
     plt.close(fig)
 
+    # Extended urban properties: thickness, emissivity, albedo, thermal
+    _urban_panel_figure(
+        [
+            ('THICK_ROOF', 'Roof Thickness', 'm', None),
+            ('THICK_WALL', 'Wall Thickness', 'm', None),
+            ('EM_IMPROAD', 'Impervious Road Emissivity', 'fraction', None),
+            ('EM_PERROAD', 'Pervious Road Emissivity', 'fraction', None),
+            ('EM_ROOF', 'Roof Emissivity', 'fraction', None),
+            ('EM_WALL', 'Wall Emissivity', 'fraction', None),
+        ],
+        'Urban Building Thickness & Emissivity Comparison',
+        '07b_urban_extended_comparison.pdf',
+        ('Comparison of building element thicknesses and surface emissivities '
+         'across the three urban density classes.'))
+
+    _urban_panel_figure(
+        [
+            ('ALB_IMPROAD_DIR', 'Impervious Road Albedo (VIS)', 'fraction', 0),
+            ('ALB_PERROAD_DIR', 'Pervious Road Albedo (VIS)', 'fraction', 0),
+            ('ALB_ROOF_DIR', 'Roof Albedo (VIS)', 'fraction', 0),
+            ('ALB_WALL_DIR', 'Wall Albedo (VIS)', 'fraction', 0),
+        ],
+        'Urban Direct Albedo Comparison (Visible Band)',
+        '07c_urban_albedo_comparison.pdf',
+        ('Comparison of direct visible-band albedos for the four urban surfaces.'))
+
+    _urban_panel_figure(
+        [
+            ('TK_ROOF', 'Roof Thermal Conductivity', 'W/m\u00b7K', 0),
+            ('TK_WALL', 'Wall Thermal Conductivity', 'W/m\u00b7K', 0),
+            ('TK_IMPROAD', 'Impervious Road Thermal Conductivity', 'W/m\u00b7K', 0),
+            ('CV_ROOF', 'Roof Heat Capacity', 'MJ/m\u00b3\u00b7K', 0, 1e-6),
+            ('CV_WALL', 'Wall Heat Capacity', 'MJ/m\u00b3\u00b7K', 0, 1e-6),
+            ('CV_IMPROAD', 'Impervious Road Heat Capacity', 'MJ/m\u00b3\u00b7K', 0, 1e-6),
+        ],
+        'Urban Thermal Properties Comparison (Layer 1)',
+        '07d_urban_thermal_comparison.pdf',
+        ('Comparison of thermal conductivity and volumetric heat capacity '
+         'for the first urban surface layer.'))
+
     figures_data.append({
         'id': 'urban-comparison',
         'title': 'Urban Parameters Comparison',
-        'description': ('Domain-mean urban canyon and building parameter comparison.'
-                        if is_regional else
-                        'Comparison of urban canyon and building parameters for three density classes.'),
+        'description': ('Domain-mean urban canyon, building, radiative, and thermal '
+                        'parameter comparison.' if is_regional else
+                        'Comparison of urban canyon, building, radiative, and thermal '
+                        'parameters for three density classes.'),
         'figures': section7_figures
     })
 
     # =========================================================================
-    # SECTION 8: Summary of All Differences
+    # SECTION 8: Emission Factors & Other Parameters Comparison
     # =========================================================================
-    print("Creating Section 8: Summary of Differences...")
+    print("Creating Section 8: Emission Factors & Other Parameters Comparison...")
     section8_figures = []
+
+    # --- Biogenic emission factors ---
+    ef_vars = ['EF1_BTR', 'EF1_FET', 'EF1_FDT', 'EF1_SHR', 'EF1_GRS', 'EF1_CRP']
+    ef_labels = ['Broadleaf Trees', 'Fineleaf Evergreen Trees',
+                 'Fineleaf Deciduous Trees', 'Shrubs', 'Grasses', 'Crops']
+    ef_present = [v for v in ef_vars if v in nc1.variables and v in nc2.variables]
+
+    if ef_present:
+        ef_display = [ef_labels[ef_vars.index(v)] for v in ef_present]
+        if is_regional:
+            diff_data, diff_titles = [], []
+            for var_name in ef_present:
+                d1 = get_field_2d(nc1.variables[var_name])
+                d2 = get_field_2d(nc2.variables[var_name])
+                diff_data.append(d2 - d1)
+                diff_titles.append(f'\u0394 {var_name}')
+            n = len(diff_data)
+            ncols = 3
+            nrows = max(1, (n + ncols - 1) // ncols)
+            fig, axes = plt.subplots(nrows, ncols,
+                                     figsize=(ncols * 4.2, nrows * 3.2), squeeze=False)
+            axes_flat = axes.flatten()
+            for i in range(n):
+                plot_diff_map(axes_flat[i], diff_data[i], lons, lats,
+                              diff_titles[i], 'unitless')
+            for i in range(n, len(axes_flat)):
+                axes_flat[i].axis('off')
+            fig.suptitle(f'Isoprene Emission Factors \u2013 Difference ({label2} \u2212 {label1})',
+                         fontsize=14, fontweight='bold')
+            plt.tight_layout()
+            pdf_path = os.path.join(pdf_dir, '08_emission_diff_maps.pdf')
+            fig.savefig(pdf_path, bbox_inches='tight')
+            section8_figures.append({
+                'pdf_name': os.path.basename(pdf_path),
+                'caption': ('Difference maps of isoprene emission factors. '
+                            'Red = increase, Blue = decrease.'),
+                'base64': fig_to_base64(fig)
+            })
+            plt.close(fig)
+        else:
+            ef1 = [get_scalar_value(nc1.variables[v]) for v in ef_present]
+            ef2 = [get_scalar_value(nc2.variables[v]) for v in ef_present]
+            fig, ax = plt.subplots(figsize=(14, 6))
+            plot_comparison_bars(ax, ef_display, ef1, ef2,
+                                 'Isoprene Emission Factors', 'unitless', label1, label2)
+            plt.tight_layout()
+            pdf_path = os.path.join(pdf_dir, '08_emission_comparison.pdf')
+            fig.savefig(pdf_path, bbox_inches='tight')
+            section8_figures.append({
+                'pdf_name': os.path.basename(pdf_path),
+                'caption': 'Comparison of isoprene emission factors by vegetation type.',
+                'base64': fig_to_base64(fig)
+            })
+            plt.close(fig)
+
+    # --- Constant harvest rates ---
+    harvest_vars = ['CONST_HARVEST_VH1', 'CONST_HARVEST_VH2', 'CONST_HARVEST_SH1',
+                    'CONST_HARVEST_SH2', 'CONST_HARVEST_SH3']
+    harvest_labels = ['Primary Forest', 'Primary Non-Forest', 'Sec. Mature Forest',
+                      'Sec. Young Forest', 'Sec. Non-Forest']
+    harvest_present = [v for v in harvest_vars
+                       if v in nc1.variables and v in nc2.variables]
+
+    if harvest_present:
+        harvest_display = [harvest_labels[harvest_vars.index(v)] for v in harvest_present]
+        if is_regional:
+            diff_data, diff_titles = [], []
+            for var_name in harvest_present:
+                d1 = get_field_2d(nc1.variables[var_name])
+                d2 = get_field_2d(nc2.variables[var_name])
+                diff_data.append(d2 - d1)
+                diff_titles.append(f'\u0394 {var_name}')
+            n = len(diff_data)
+            ncols = 3
+            nrows = max(1, (n + ncols - 1) // ncols)
+            fig, axes = plt.subplots(nrows, ncols,
+                                     figsize=(ncols * 4.2, nrows * 3.2), squeeze=False)
+            axes_flat = axes.flatten()
+            for i in range(n):
+                plot_diff_map(axes_flat[i], diff_data[i], lons, lats,
+                              diff_titles[i], 'gC/m\u00b2/yr')
+            for i in range(n, len(axes_flat)):
+                axes_flat[i].axis('off')
+            fig.suptitle(f'Constant Harvest Rates \u2013 Difference ({label2} \u2212 {label1})',
+                         fontsize=14, fontweight='bold')
+            plt.tight_layout()
+            pdf_path = os.path.join(pdf_dir, '08b_harvest_diff_maps.pdf')
+            fig.savefig(pdf_path, bbox_inches='tight')
+            section8_figures.append({
+                'pdf_name': os.path.basename(pdf_path),
+                'caption': ('Difference maps of constant harvest rates. '
+                            'Red = increase, Blue = decrease.'),
+                'base64': fig_to_base64(fig)
+            })
+            plt.close(fig)
+        else:
+            h1 = [get_scalar_value(nc1.variables[v]) for v in harvest_present]
+            h2 = [get_scalar_value(nc2.variables[v]) for v in harvest_present]
+            fig, ax = plt.subplots(figsize=(12, 6))
+            plot_comparison_bars(ax, harvest_display, h1, h2,
+                                 'Constant Harvest Rates', 'gC/m\u00b2/yr', label1, label2)
+            plt.tight_layout()
+            pdf_path = os.path.join(pdf_dir, '08b_harvest_comparison.pdf')
+            fig.savefig(pdf_path, bbox_inches='tight')
+            section8_figures.append({
+                'pdf_name': os.path.basename(pdf_path),
+                'caption': 'Comparison of constant harvest rates for different land cover types.',
+                'base64': fig_to_base64(fig)
+            })
+            plt.close(fig)
+
+    # --- Glacier elevation classes ---
+    if all(v in nc1.variables and v in nc2.variables
+           for v in ['GLC_MEC', 'PCT_GLC_MEC', 'TOPO_GLC_MEC']):
+        glc_mec = get_1d_array(nc1.variables['GLC_MEC'])
+        if is_regional:
+            raw_pct1 = np.array(np.ma.filled(nc1.variables['PCT_GLC_MEC'][:], np.nan),
+                                dtype=float)
+            raw_pct2 = np.array(np.ma.filled(nc2.variables['PCT_GLC_MEC'][:], np.nan),
+                                dtype=float)
+            raw_topo1 = np.array(np.ma.filled(nc1.variables['TOPO_GLC_MEC'][:], np.nan),
+                                 dtype=float)
+            raw_topo2 = np.array(np.ma.filled(nc2.variables['TOPO_GLC_MEC'][:], np.nan),
+                                 dtype=float)
+            n_glc = raw_pct1.shape[0]
+            pct1 = np.array([float(np.nanmean(np.where(land_mask, raw_pct1[i], np.nan)))
+                             for i in range(n_glc)])
+            pct2 = np.array([float(np.nanmean(np.where(land_mask, raw_pct2[i], np.nan)))
+                             for i in range(n_glc)])
+            topo1 = np.array([float(np.nanmean(np.where(land_mask, raw_topo1[i], np.nan)))
+                              for i in range(n_glc)])
+            topo2 = np.array([float(np.nanmean(np.where(land_mask, raw_topo2[i], np.nan)))
+                              for i in range(n_glc)])
+        else:
+            pct1 = np.asarray(get_1d_array(nc1.variables['PCT_GLC_MEC']), dtype=float)
+            pct2 = np.asarray(get_1d_array(nc2.variables['PCT_GLC_MEC']), dtype=float)
+            topo1 = np.asarray(get_1d_array(nc1.variables['TOPO_GLC_MEC']), dtype=float)
+            topo2 = np.asarray(get_1d_array(nc2.variables['TOPO_GLC_MEC']), dtype=float)
+            n_glc = min(len(pct1), len(pct2), len(topo1), len(topo2))
+
+        if len(glc_mec) == n_glc + 1:
+            glc_labels = [f'{glc_mec[i]:.0f}\u2013{glc_mec[i + 1]:.0f} m'
+                          for i in range(n_glc)]
+        else:
+            glc_labels = [f'Class {i}' for i in range(n_glc)]
+
+        fig, axes = plt.subplots(1, 2, figsize=(16, 6))
+        plot_comparison_bars(axes[0], glc_labels, pct1[:n_glc], pct2[:n_glc],
+                             'Glacier Fraction by Elevation Class' +
+                             (' (domain mean)' if is_regional else ''),
+                             '%', label1, label2)
+        plot_comparison_bars(axes[1], glc_labels, topo1[:n_glc], topo2[:n_glc],
+                             'Mean Elevation by Glacier Class' +
+                             (' (domain mean)' if is_regional else ''),
+                             'm', label1, label2)
+        fig.suptitle('Glacier Elevation Classes Comparison', fontsize=14, fontweight='bold')
+        plt.tight_layout()
+        pdf_path = os.path.join(pdf_dir, '08c_glacier_comparison.pdf')
+        fig.savefig(pdf_path, bbox_inches='tight')
+        section8_figures.append({
+            'pdf_name': os.path.basename(pdf_path),
+            'caption': ('Comparison of glacier fraction and mean elevation across '
+                        'the glacier elevation classes.'),
+            'base64': fig_to_base64(fig)
+        })
+        plt.close(fig)
+
+    if section8_figures:
+        figures_data.append({
+            'id': 'other-parameters',
+            'title': 'Emission Factors & Other Parameters',
+            'description': ('Biogenic emission factors, constant harvest rates, and '
+                            'glacier elevation classes.' if is_regional else
+                            'Biogenic emission factors, constant harvest rates, and '
+                            'glacier elevation classes for the site.'),
+            'figures': section8_figures
+        })
+
+    # =========================================================================
+    # SECTION 9: Summary of All Differences
+    # =========================================================================
+    print("Creating Section 9: Summary of Differences...")
+    section9_figures = []
 
     # --- Scalar parameters ---
     summary_vars = ['AREA', 'FMAX', 'zbedrock', 'SLOPE', 'STD_ELEV',
@@ -1747,6 +2285,101 @@ Examples:
                 scalar_diffs.append((var, v1, v2, diff))
         except Exception:
             pass
+
+    # --- Additional 2-D parameters from Section 8 (emission factors, harvest) ---
+    n_extra_scalar_total = 0
+    for var in ef_vars + harvest_vars:
+        if var not in nc1.variables or var not in nc2.variables:
+            continue
+        n_extra_scalar_total += 1
+        try:
+            if is_regional:
+                v1 = _dmean(nc1, var)
+                v2 = _dmean(nc2, var)
+            else:
+                v1 = get_scalar_value(nc1.variables[var])
+                v2 = get_scalar_value(nc2.variables[var])
+            diff = abs(v2 - v1)
+            if diff > 0.001:
+                scalar_diffs.append((var, v1, v2, diff))
+        except Exception:
+            pass
+
+    # --- Fertilizer diffs (CONST_FERTNITRO_CFT, active CFTs only) ---
+    fert_diffs = []
+    n_fert_total = 0
+    fert1 = np.array([])
+    fert2 = np.array([])
+    fert_active = []
+    if ('CONST_FERTNITRO_CFT' in nc1.variables and
+            'CONST_FERTNITRO_CFT' in nc2.variables):
+        if is_regional:
+            raw_fert1 = np.array(np.ma.filled(
+                nc1.variables['CONST_FERTNITRO_CFT'][:], np.nan), dtype=float)
+            raw_fert2 = np.array(np.ma.filled(
+                nc2.variables['CONST_FERTNITRO_CFT'][:], np.nan), dtype=float)
+            n_fert = raw_fert1.shape[0]
+            fert1 = np.array([
+                float(np.nanmean(np.where(land_mask, raw_fert1[c], np.nan)))
+                for c in range(n_fert)
+            ])
+            fert2 = np.array([
+                float(np.nanmean(np.where(land_mask, raw_fert2[c], np.nan)))
+                for c in range(n_fert)
+            ])
+        else:
+            fert1 = np.asarray(get_1d_array(nc1.variables['CONST_FERTNITRO_CFT']),
+                               dtype=float)
+            fert2 = np.asarray(get_1d_array(nc2.variables['CONST_FERTNITRO_CFT']),
+                               dtype=float)
+            n_fert = min(len(fert1), len(fert2), len(cft_indices))
+
+        fert_active = [c for c in range(n_fert) if fert1[c] > 0 or fert2[c] > 0]
+        n_fert_total = len(fert_active)
+        for c in fert_active:
+            v1 = float(fert1[c])
+            v2 = float(fert2[c])
+            diff = abs(v2 - v1)
+            if diff > 0.001:
+                cft_name = CFT_NAMES.get(int(cft_indices[c]),
+                                         f'CFT {cft_indices[c]}')[:25]
+                fert_diffs.append((f'Fertilizer {cft_name}', v1, v2, diff))
+
+    # --- Glacier class diffs (PCT_GLC_MEC) ---
+    glc_diffs = []
+    n_glc_total = 0
+    pct1 = np.array([])
+    pct2 = np.array([])
+    glc_labels = []
+    if all(v in nc1.variables and v in nc2.variables
+           for v in ['GLC_MEC', 'PCT_GLC_MEC']):
+        if is_regional:
+            raw_pct1 = np.array(np.ma.filled(nc1.variables['PCT_GLC_MEC'][:], np.nan),
+                                dtype=float)
+            raw_pct2 = np.array(np.ma.filled(nc2.variables['PCT_GLC_MEC'][:], np.nan),
+                                dtype=float)
+            n_glc = min(raw_pct1.shape[0], raw_pct2.shape[0])
+            pct1 = np.array([float(np.nanmean(np.where(land_mask, raw_pct1[i], np.nan)))
+                             for i in range(n_glc)])
+            pct2 = np.array([float(np.nanmean(np.where(land_mask, raw_pct2[i], np.nan)))
+                             for i in range(n_glc)])
+        else:
+            pct1 = np.asarray(get_1d_array(nc1.variables['PCT_GLC_MEC']), dtype=float)
+            pct2 = np.asarray(get_1d_array(nc2.variables['PCT_GLC_MEC']), dtype=float)
+            n_glc = min(len(pct1), len(pct2))
+        n_glc_total = n_glc
+        glc_mec = get_1d_array(nc1.variables['GLC_MEC'])
+        if len(glc_mec) == n_glc + 1:
+            glc_labels = [f'{glc_mec[i]:.0f}\u2013{glc_mec[i + 1]:.0f} m'
+                          for i in range(n_glc)]
+        else:
+            glc_labels = [f'Class {i}' for i in range(n_glc)]
+        for i in range(n_glc):
+            v1 = float(pct1[i])
+            v2 = float(pct2[i])
+            diff = abs(v2 - v1)
+            if diff > 0.001:
+                glc_diffs.append((f'Glacier class {i}', v1, v2, diff))
 
     # --- Soil texture diffs (sand1/clay1/org1 computed in Section 5) ---
     n_soil_lev = len(sand1)
@@ -1775,7 +2408,8 @@ Examples:
             hyd_value_diffs.append((_hname, _v1, _v2, abs(_v2 - _v1)))
 
     # Combined list for top-differences table (sorted by magnitude later)
-    all_diffs = scalar_diffs + soil_texture_diffs + hyd_value_diffs
+    all_diffs = (scalar_diffs + soil_texture_diffs + hyd_value_diffs
+                 + fert_diffs + glc_diffs)
 
     # --- Category summary ---
     land_changes = np.array(land_vals2) - np.array(land_vals1)
@@ -1794,7 +2428,7 @@ Examples:
         len(soil_texture_diffs),
     ]
     cat_total = [
-        len(summary_vars),
+        len(summary_vars) + n_extra_scalar_total,
         len(land_labels),
         len(pft_diffs),
         n_soil_texture_total,
@@ -1804,11 +2438,19 @@ Examples:
         cat_names.append('Soil\nhydraulics')
         cat_changed.append(n_hyd_changed)
         cat_total.append(max(n_hyd_total, 1))  # avoid zero-width bar
+    if n_fert_total > 0:
+        cat_names.append('Fertilizer\n(CFTs)')
+        cat_changed.append(len(fert_diffs))
+        cat_total.append(n_fert_total)
+    if n_glc_total > 0:
+        cat_names.append('Glacier\nclasses')
+        cat_changed.append(len(glc_diffs))
+        cat_total.append(n_glc_total)
 
-    fig = plt.figure(figsize=(16, 12))
+    fig = plt.figure(figsize=(16, 16))
 
     # Category breakdown bar chart (replaces the old approximate pie chart)
-    ax1 = fig.add_subplot(2, 2, 1)
+    ax1 = fig.add_subplot(3, 2, 1)
     y = np.arange(len(cat_names))
     unchanged_counts = [max(0, t - c) for t, c in zip(cat_total, cat_changed)]
     ax1.barh(y, unchanged_counts, color='#48bb78', label='Unchanged', edgecolor='#2d3748')
@@ -1832,7 +2474,7 @@ Examples:
     ax1.grid(axis='x', alpha=0.3)
 
     # Top differences table
-    ax2 = fig.add_subplot(2, 2, 2)
+    ax2 = fig.add_subplot(3, 2, 2)
     ax2.axis('off')
     if all_diffs:
         sorted_diffs = sorted(all_diffs, key=lambda x: x[3], reverse=True)[:10]
@@ -1845,7 +2487,7 @@ Examples:
                  ha='center', va='center', fontsize=14)
 
     # Land cover change summary
-    ax3 = fig.add_subplot(2, 2, 3)
+    ax3 = fig.add_subplot(3, 2, 3)
     colors = [get_change_color(d, 0.01) for d in land_changes]
     ax3.barh(land_labels, land_changes, color=colors, edgecolor='#2d3748')
     ax3.axvline(x=0, color='black', linestyle='-', linewidth=0.5)
@@ -1854,7 +2496,7 @@ Examples:
     ax3.grid(axis='x', alpha=0.3)
 
     # PFT change summary
-    ax4 = fig.add_subplot(2, 2, 4)
+    ax4 = fig.add_subplot(3, 2, 4)
     significant_pft_changes = [(NATPFT_NAMES.get(i, f'PFT {i}')[:20], pft_diffs[i])
                                for i in range(len(pft_diffs)) if abs(pft_diffs[i]) > 0.1]
     if significant_pft_changes:
@@ -1872,11 +2514,54 @@ Examples:
                  ha='center', va='center', fontsize=14)
         ax4.axis('off')
 
+    # Fertilizer change summary
+    ax5 = fig.add_subplot(3, 2, 5)
+    fert_changes = (np.array([fert2[c] - fert1[c] for c in fert_active])
+                    if fert_active else np.array([]))
+    if fert_changes.size and np.any(np.abs(fert_changes) > 0.001):
+        order = np.argsort(np.abs(fert_changes))[::-1][:15]
+        fert_lbls = [
+            CFT_NAMES.get(int(cft_indices[fert_active[i]]),
+                          f'CFT {cft_indices[fert_active[i]]}')[:22]
+            for i in order
+        ]
+        fert_vals = fert_changes[order]
+        colors = [get_change_color(v, 0.01) for v in fert_vals]
+        ax5.barh(range(len(fert_vals)), fert_vals, color=colors, edgecolor='#2d3748')
+        ax5.set_yticks(range(len(fert_vals)))
+        ax5.set_yticklabels(fert_lbls, fontsize=8)
+        ax5.axvline(x=0, color='black', linestyle='-', linewidth=0.5)
+        ax5.set_xlabel('Change in N Fertilizer [gN/m\u00b2/yr]')
+        ax5.set_title('Nitrogen Fertilizer Changes by CFT', fontsize=12, fontweight='bold')
+        ax5.grid(axis='x', alpha=0.3)
+    else:
+        ax5.text(0.5, 0.5, 'No fertilizer differences', ha='center', va='center',
+                 transform=ax5.transAxes, fontsize=12)
+        ax5.axis('off')
+
+    # Glacier class change summary
+    ax6 = fig.add_subplot(3, 2, 6)
+    glc_changes = (pct2[:n_glc_total] - pct1[:n_glc_total]
+                   if n_glc_total else np.array([]))
+    if glc_changes.size and np.any(np.abs(glc_changes) > 0.001):
+        colors = [get_change_color(v, 0.01) for v in glc_changes]
+        ax6.barh(range(len(glc_changes)), glc_changes, color=colors, edgecolor='#2d3748')
+        ax6.set_yticks(range(len(glc_changes)))
+        ax6.set_yticklabels(glc_labels[:n_glc_total], fontsize=8)
+        ax6.axvline(x=0, color='black', linestyle='-', linewidth=0.5)
+        ax6.set_xlabel('Change in Glacier Fraction [%]')
+        ax6.set_title('Glacier Class Changes', fontsize=12, fontweight='bold')
+        ax6.grid(axis='x', alpha=0.3)
+    else:
+        ax6.text(0.5, 0.5, 'No glacier-class differences', ha='center', va='center',
+                 transform=ax6.transAxes, fontsize=12)
+        ax6.axis('off')
+
     fig.suptitle('Summary of All Differences', fontsize=14, fontweight='bold')
     plt.tight_layout()
-    pdf_path = os.path.join(pdf_dir, '08_summary.pdf')
+    pdf_path = os.path.join(pdf_dir, '09_summary.pdf')
     fig.savefig(pdf_path, bbox_inches='tight')
-    section8_figures.append({
+    section9_figures.append({
         'pdf_name': os.path.basename(pdf_path),
         'caption': 'Summary overview of all differences between the two surface data files.',
         'base64': fig_to_base64(fig)
@@ -1887,7 +2572,7 @@ Examples:
         'id': 'summary',
         'title': 'Summary of Differences',
         'description': 'A comprehensive summary of all parameter differences for quick reference.',
-        'figures': section8_figures
+        'figures': section9_figures
     })
 
     # Close NetCDF files

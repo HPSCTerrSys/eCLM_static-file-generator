@@ -62,16 +62,35 @@ python compare_surfdata.py <file1.nc> <file2.nc> <label1> <label2> [-o output_na
 
 **Colour coding:** Green = no change, Red = increased in file 2, Blue = decreased in file 2
 
+**Sections produced:**
+
+| # | Section | Coverage |
+|---|---------|----------|
+| 0 | Domain / site locations | Domain overview or site location map |
+| 1 | Basic parameters | AREA, FMAX, SOIL\_COLOR, zbedrock, SLOPE, STD\_ELEV, LAKEDEPTH, peatf, gdp, abm |
+| 2 | Land cover | PCT\_NATVEG, PCT\_CROP, PCT\_URBAN, PCT\_LAKE, PCT\_WETLAND, PCT\_GLACIER |
+| 3 | Natural PFTs | PCT\_NAT\_PFT |
+| 4 | Crop functional types | PCT\_CFT and **CONST\_FERTNITRO\_CFT** |
+| 5 | Soil properties | PCT\_SAND, PCT\_CLAY, ORGANIC |
+| 5b | Soil hydraulic parameters | PSIS\_SAT, THETAS, SHAPE\_PARAM, KSAT (when present) |
+| 6 | Monthly vegetation | MONTHLY\_LAI, MONTHLY\_SAI, MONTHLY\_HEIGHT\_TOP/BOT |
+| 7 | Urban parameters | PCT\_URBAN, CANYON\_HWR, HT\_ROOF, T\_BUILDING\_MIN, WTLUNIT\_ROOF, WTROAD\_PERV, THICK\_ROOF/WALL, EM\_\*, ALB\_\*\_DIR, TK\_\*, CV\_\* |
+| 8 | Emission factors & other | EF1\_\*, CONST\_HARVEST\_\*, GLC\_MEC, PCT\_GLC\_MEC, TOPO\_GLC\_MEC |
+| 9 | Summary | Category counts, top differences, land-cover/PFT changes, nitrogen-fertilizer changes, and glacier-class changes |
+
 **Mode-specific behaviour:**
 
 | Mode | Comparison approach |
 |------|---------------------|
-| Single-site | Scalar comparison tables, side-by-side bar charts, overlaid soil profiles (with difference shading), LAI time-series overlays |
+| Single-site | Scalar comparison tables, side-by-side bar charts, overlaid soil profiles (with difference shading), LAI/SAI/height time-series overlays |
 | Regional grid | Difference maps (file 2 − file 1), domain-mean comparison bar charts, diverging-colourmap spatial plots |
 
 Soil hydraulic parameters (Section 5b) are compared when present in either
 file: domain-mean profile overlays (log scale for PSIS\_SAT and KSAT) plus
 depth-mean difference maps.
+
+All optional variables are guarded: if a variable is absent from either file,
+the corresponding figure is skipped instead of failing the run.
 
 ---
 
