@@ -12,7 +12,7 @@ Create all eCLM static files for a given grid in one go.
 Required arguments:
   --grid        Grid name (used in output filenames)
   --account     SLURM account/project
-  --partition   SLURM partition (e.g. mem192)
+  --partition   SLURM partition (e.g. dc-cpu on JURECA-DC)
 
 Grid type (default: rect):
   --grid-type   Grid type: rect, curv, or icos

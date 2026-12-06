@@ -1,16 +1,21 @@
 #!/bin/bash -x
 #SBATCH --account=slts
 #SBATCH --nodes=1
-#SBATCH --ntasks=48
-#SBATCH --ntasks-per-node=48
+#SBATCH --ntasks=128
+#SBATCH --ntasks-per-node=128
 #SBATCH --output=mpi-out.%j
 #SBATCH --error=mpi-err.%j
-#SBATCH --time=00:30:00
-#SBATCH --partition=mem192
-#SBATCH --constraint=largedata
+#SBATCH --time=01:00:00
+# JURECA-DC: dc-cpu has 512 GiB per node (1 TiB nodes:
+# --partition=dc-cpu-bigmem). JURECA has no "largedata" feature, so no
+# --constraint is used here.
+#SBATCH --partition=dc-cpu
 
 # load enviroment
 
+# Purge first: JURECA batch jobs inherit the default stage (Stages/2026),
+# which would otherwise leave a broken module environment below.
+module --force purge
 module load Stages/2024 Intel/2023.2.1 ParaStationMPI/5.9.2-1 ESMF/8.5.0
 module load netCDF
 module load netCDF-Fortran
@@ -25,6 +30,7 @@ export GRIDFILE="../mkmapgrids/EUR-R13B05_199920_grid_SCRIP.nc"
 ###
 
 ### Path to the raw files downloaded from the clm website
+### (shared DETECT copy on JURECA; adapt if you use your own download)
 rawpath="/p/data1/detectdata/CentralDB/projects/z04/working_directory/lnd/clm2/mappingdata/grids"
 ###
 
