@@ -11,14 +11,14 @@ Modifications applied:
   3. Crop type   – a single user-specified Crop Functional Type (CFT) is set to
                    100 % of the crop landunit; all other CFTs are zeroed out.
   4. Fertilizer  – optionally sets CONST_FERTNITRO_CFT for the selected CFT
-                   with --fert-nitro.  If omitted, the input value is kept and
+                   with --const-fertnitro-cft.  If omitted, the input value is kept and
                    a warning is printed when it is zero.
 
 Only single-site files (lsmlat = lsmlon = 1) are accepted.
 
 Usage:
     python mkcropsite.py <surfdata.nc> --crop-type <CFT> [-o output.nc]
-    python mkcropsite.py <surfdata.nc> --crop-type <CFT> --fert-nitro 30
+    python mkcropsite.py <surfdata.nc> --crop-type <CFT> --const-fertnitro-cft 30
     python mkcropsite.py <surfdata.nc> --list-crops
 """
 
@@ -181,7 +181,7 @@ Examples:
   python mkcropsite.py surfdata.nc --crop-type "winter wheat rainfed"
 
   # Set an explicit fertilizer rate for the selected crop:
-  python mkcropsite.py surfdata.nc --crop-type 21 --fert-nitro 30
+  python mkcropsite.py surfdata.nc --crop-type 21 --const-fertnitro-cft 30
 
   # Custom output file name:
   python mkcropsite.py surfdata.nc --crop-type 19 -o surfdata_soybean.nc
@@ -199,7 +199,7 @@ Examples:
                         help="Output file path "
                              "(default: <input_stem>_<crop_name>.nc next to input)")
     parser.add_argument(
-        "--fert-nitro",
+        "--const-fertnitro-cft",
         type=float,
         default=None,
         metavar="G_N_M2_YR",
@@ -215,7 +215,7 @@ Examples:
     if args.fert_nitro is not None and (
         not np.isfinite(args.fert_nitro) or args.fert_nitro < 0
     ):
-        parser.error("--fert-nitro must be a finite value >= 0")
+        parser.error("--const-fertnitro-cft must be a finite value >= 0")
 
     # ------------------------------------------------------------------
     # Validate input file
@@ -249,7 +249,7 @@ Examples:
             args.fert_nitro is not None
             and "CONST_FERTNITRO_CFT" not in nc.variables
         ):
-            print("Error: --fert-nitro was given, but CONST_FERTNITRO_CFT "
+            print("Error: --const-fertnitro-cft was given, but CONST_FERTNITRO_CFT "
                   "is not present in the input file.")
             sys.exit(1)
 
@@ -280,7 +280,7 @@ Examples:
         print(
             "Warning: CONST_FERTNITRO_CFT for the selected CFT "
             f"({cft_global}) is zero or invalid in the input file. "
-            "Use --fert-nitro to set a crop fertilizer rate explicitly.",
+            "Use --const-fertnitro-cft to set a crop fertilizer rate explicitly.",
             file=sys.stderr,
         )
 
@@ -391,7 +391,7 @@ Examples:
     print(f"  [3] Crop type   : 100 % {cft_name} "
           f"(CFT global index {cft_global}, array position {cft_pos})")
     if args.fert_nitro is not None:
-        fert_text = f"{args.fert_nitro:g} gN/m2/yr (from --fert-nitro)"
+        fert_text = f"{args.fert_nitro:g} gN/m2/yr (from --const-fertnitro-cft)"
     elif fert_value is None or not np.isfinite(fert_value):
         fert_text = "CONST_FERTNITRO_CFT not available"
     else:
