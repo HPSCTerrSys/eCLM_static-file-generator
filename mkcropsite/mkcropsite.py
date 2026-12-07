@@ -200,6 +200,7 @@ Examples:
                              "(default: <input_stem>_<crop_name>.nc next to input)")
     parser.add_argument(
         "--const-fertnitro-cft",
+        dest="fert_nitro",
         type=float,
         default=None,
         metavar="G_N_M2_YR",
