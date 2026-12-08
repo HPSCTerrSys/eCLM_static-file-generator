@@ -12,7 +12,7 @@ Create all eCLM static files for a given grid in one go.
 Required arguments:
   --grid        Grid name (used in output filenames)
   --account     SLURM account/project
-  --partition   SLURM partition (e.g. mem192)
+  --partition   SLURM partition (e.g. dc-cpu on JURECA-DC)
 
 Grid type (default: rect):
   --grid-type   Grid type: rect, curv, or icos
@@ -76,10 +76,7 @@ for var in GRIDNAME ACCOUNT PARTITION; do
     fi
 done
 
-if [[ -z "${CSMDATA:-}" ]]; then
-    echo "Error: CSMDATA environment variable must be set"
-    exit 1
-fi
+CSMDATA="${CSMDATA:-/p/data1/detectdata/CentralDB/projects/z04/working_directory}"
 
 # --- Validate grid-type-specific arguments ---
 case "$GRID_TYPE" in
@@ -106,6 +103,8 @@ case "$GRID_TYPE" in
         usage
         ;;
 esac
+
+source "$BASEDIR/jsc.2024_Intel.sh"
 
 CDATE="$(date +%y%m%d)"
 
