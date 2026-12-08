@@ -13,12 +13,18 @@ Modifications applied:
   4. Fertilizer  – optionally sets CONST_FERTNITRO_CFT for the selected CFT
                    with --const-fertnitro-cft.  If omitted, the input value is kept and
                    a warning is printed when it is zero.
+  5. Soil texture – optionally overrides PCT_SAND and PCT_CLAY uniformly with
+                   --soil-sand/--soil-silt/--soil-clay or --soil-texture.
+                   PCT_SILT is written only if the variable exists; otherwise
+                   silt is implicit (100 - sand - clay).
 
 Only single-site files (lsmlat = lsmlon = 1) are accepted.
 
 Usage:
     python mkcropsite.py <surfdata.nc> --crop-type <CFT> [-o output.nc]
     python mkcropsite.py <surfdata.nc> --crop-type <CFT> --const-fertnitro-cft 30
+    python mkcropsite.py <surfdata.nc> --crop-type <CFT> --soil-texture 45,35,20
+    python mkcropsite.py <surfdata.nc> --crop-type <CFT> --soil-sand 60 --soil-clay 25
     python mkcropsite.py <surfdata.nc> --list-crops
 """
 
@@ -161,6 +167,66 @@ def resolve_crop_type(crop_type_arg, cft_indices):
     return global_idx, pos
 
 
+def resolve_soil_texture(args, parser):
+    """Resolve soil texture options to (sand, silt, clay) percentages.
+
+    Returns None when no override was requested.  Accepts either
+    --soil-texture SAND,SILT,CLAY or at least two of the individual
+    --soil-sand/--soil-silt/--soil-clay options (the missing one is derived).
+    """
+    individual = [args.soil_sand, args.soil_silt, args.soil_clay]
+    any_individual = any(value is not None for value in individual)
+
+    if args.soil_texture is not None:
+        if any_individual:
+            parser.error(
+                "use either --soil-texture or the individual "
+                "--soil-sand/--soil-silt/--soil-clay options, not both"
+            )
+        parts = [part.strip() for part in args.soil_texture.split(",")]
+        if len(parts) != 3:
+            parser.error("--soil-texture expects three values: SAND,SILT,CLAY")
+        try:
+            sand, silt, clay = (float(part) for part in parts)
+        except ValueError:
+            parser.error("--soil-texture values must be numbers")
+    elif any_individual:
+        n_given = sum(value is not None for value in individual)
+        if n_given < 2:
+            parser.error(
+                "give at least two of --soil-sand, --soil-silt, --soil-clay"
+            )
+        if n_given == 3:
+            sand, silt, clay = individual
+        else:
+            names = ("sand", "silt", "clay")
+            missing = [i for i, value in enumerate(individual)
+                       if value is None][0]
+            values = list(individual)
+            derived = 100.0 - sum(v for v in individual if v is not None)
+            if not 0.0 <= derived <= 100.0:
+                parser.error(
+                    f"derived {names[missing]} percentage {derived:g} is "
+                    "outside 0..100; check the other two values"
+                )
+            values[missing] = derived
+            sand, silt, clay = values
+            print(f"Derived {names[missing]} = {derived:g} % "
+                  "(sand + silt + clay must sum to 100 %)")
+    else:
+        return None
+
+    values = (sand, silt, clay)
+    if any(value < 0.0 or value > 100.0 for value in values):
+        parser.error("soil texture percentages must be within 0..100")
+    if abs(sum(values) - 100.0) > 0.5:
+        parser.error(
+            "soil texture percentages must sum to 100 "
+            f"(got {sum(values):g})"
+        )
+    return values
+
+
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
@@ -182,6 +248,12 @@ Examples:
 
   # Set an explicit fertilizer rate for the selected crop:
   python mkcropsite.py surfdata.nc --crop-type 21 --const-fertnitro-cft 30
+
+  # Override the soil texture (uniform over all soil layers):
+  python mkcropsite.py surfdata.nc --crop-type 21 --soil-texture 45,35,20
+  python mkcropsite.py surfdata.nc --crop-type 21 --soil-sand 60 --soil-clay 25
+  python mkcropsite.py surfdata.nc --crop-type 21 \
+      --soil-sand 45 --soil-silt 35 --soil-clay 20
 
   # Custom output file name:
   python mkcropsite.py surfdata.nc --crop-type 19 -o surfdata_soybean.nc
@@ -209,6 +281,26 @@ Examples:
             "If omitted, CONST_FERTNITRO_CFT is kept from the input file."
         ),
     )
+
+    texture = parser.add_argument_group(
+        "soil texture override (optional; default: keep input texture)"
+    )
+    texture.add_argument(
+        "--soil-sand", type=float, default=None, metavar="PCT",
+        help="uniform sand percentage (0-100)",
+    )
+    texture.add_argument(
+        "--soil-silt", type=float, default=None, metavar="PCT",
+        help="uniform silt percentage (0-100); written only if PCT_SILT exists",
+    )
+    texture.add_argument(
+        "--soil-clay", type=float, default=None, metavar="PCT",
+        help="uniform clay percentage (0-100)",
+    )
+    texture.add_argument(
+        "--soil-texture", default=None, metavar="SAND,SILT,CLAY",
+        help="combined form, e.g. 45,35,20; the three values must sum to 100",
+    )
     parser.add_argument("--list-crops", action="store_true",
                         help="List all CFT types present in the file and exit")
 
@@ -217,6 +309,8 @@ Examples:
         not np.isfinite(args.fert_nitro) or args.fert_nitro < 0
     ):
         parser.error("--const-fertnitro-cft must be a finite value >= 0")
+
+    soil_texture = resolve_soil_texture(args, parser)
 
     # ------------------------------------------------------------------
     # Validate input file
@@ -253,6 +347,14 @@ Examples:
             print("Error: --const-fertnitro-cft was given, but CONST_FERTNITRO_CFT "
                   "is not present in the input file.")
             sys.exit(1)
+
+        if soil_texture is not None:
+            missing = [name for name in ("PCT_SAND", "PCT_CLAY")
+                       if name not in nc.variables]
+            if missing:
+                print("Error: soil texture override requires PCT_SAND and "
+                      f"PCT_CLAY; missing in input file: {', '.join(missing)}")
+                sys.exit(1)
 
         # Resolve crop type
         cft_global, cft_pos = resolve_crop_type(args.crop_type, cft_indices)
@@ -308,6 +410,7 @@ Examples:
     # ------------------------------------------------------------------
     # Apply modifications
     # ------------------------------------------------------------------
+    has_pct_silt = False
     with Dataset(out_path, "r+") as nc:
 
         # 1. Land cover: set all major landunits to zero, crop to 100 %
@@ -336,7 +439,20 @@ Examples:
             )
             fert_value = args.fert_nitro
 
-        # 5. Provenance attributes
+        # 5. Optional uniform soil texture override
+        has_pct_silt = "PCT_SILT" in nc.variables
+        if soil_texture is not None:
+            sand, silt, clay = soil_texture
+            nc.variables["PCT_SAND"][:] = sand
+            nc.variables["PCT_CLAY"][:] = clay
+            if has_pct_silt:
+                nc.variables["PCT_SILT"][:] = silt
+            nc.setncattr(
+                "soil_texture_user",
+                f"sand={sand:g}, silt={silt:g}, clay={clay:g} (percent)",
+            )
+
+        # 6. Provenance attributes
         timestamp = datetime.datetime.now(datetime.timezone.utc).strftime(
             "%Y-%m-%d %H:%M:%S UTC"
         )
@@ -398,6 +514,16 @@ Examples:
     else:
         fert_text = f"{fert_value:g} gN/m2/yr (kept from input)"
     print(f"  [4] Fertilizer  : {fert_text}")
+
+    if soil_texture is None:
+        print("  [5] Soil texture: kept from input")
+    else:
+        sand, silt, clay = soil_texture
+        print(f"  [5] Soil texture: sand={sand:g} %, silt={silt:g} %, "
+              f"clay={clay:g} %")
+        if not has_pct_silt:
+            print("      (PCT_SILT is not stored in this file; "
+                  "silt is implicit as 100 - sand - clay)")
     print()
     print(f"Output: {out_path}")
 
