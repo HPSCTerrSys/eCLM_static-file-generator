@@ -15,7 +15,7 @@ workflow for natural-vegetation sites.
 | `PCT_LAKE`, `PCT_WETLAND`, `PCT_GLACIER` | **0 %** |
 | `PCT_URBAN` (all density classes) | **0 %** |
 | `PCT_NAT_PFT` | Normalized existing distribution, one selected PFT at 100 %, or explicit multi-PFT percentages |
-| `PCT_CFT` | **0 %** (crop landunit is inactive) |
+| `PCT_CFT` | Existing distribution normalized to **100 %** (crop landunit is inactive; CLM still requires the sum to be one) |
 
 All other variables (soil texture, topography, monthly LAI/SAI, emission
 factors, etc.) are preserved unchanged.
