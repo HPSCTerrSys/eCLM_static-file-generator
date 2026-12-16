@@ -8,8 +8,9 @@ natural-vegetation-only configuration:
 2. **Natural PFT** – by default preserves and normalizes the existing natural
    PFT distribution to 100 %. A single PFT can be selected with `--pft-type`,
    or explicit multi-PFT percentages can be supplied with `--pft-fractions`.
-3. **Crop types** – sets all `PCT_CFT` to zero, since the crop landunit now
-   has zero weight.
+3. **Crop types** – preserves and normalizes the existing `PCT_CFT`
+   distribution to 100 %, because CLM requires CFT fractions to sum to one
+   even when the crop landunit has zero weight.
 
 Only single-site files (`lsmlat = lsmlon = 1`) are accepted.
 

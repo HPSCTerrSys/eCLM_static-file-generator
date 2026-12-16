@@ -9,7 +9,9 @@ The modifications are:
   2. Natural PFT – by default preserve and normalize the existing natural
                    PFT distribution, or set a single PFT with --pft-type,
                    or set explicit fractions with --pft-fractions.
-  3. Crop types  – zero all CFTs because the crop landunit has zero weight.
+  3. Crop types  – preserve and normalize the CFT distribution to 100 %.
+                   CLM requires CFT fractions to sum to one even when the crop
+                   landunit has zero weight.
 
 Only single-site files (lsmlat = lsmlon = 1) are accepted.
 
@@ -300,8 +302,17 @@ Examples:
                 sys.exit(1)
             pct_nat_pft[:] = values * (100.0 / total)
 
-        # 3. Crop functional types are inactive when crop fraction is zero
-        nc.variables["PCT_CFT"][:] = 0.0
+        # 3. CLM requires PCT_CFT to sum to 100 % even though the crop
+        # landunit has zero weight. Preserve and normalize the distribution.
+        pct_cft = nc.variables["PCT_CFT"]
+        values = np.asarray(pct_cft[:], dtype=float)
+        values = np.where(values > 0.0, values, 0.0)
+        total = float(values.sum())
+        if total <= 0.0:
+            pct_cft[:] = 0.0
+            pct_cft[0, 0, 0] = 100.0
+        else:
+            pct_cft[:] = values * (100.0 / total)
 
         # 4. Provenance attributes
         timestamp = datetime.datetime.now(datetime.timezone.utc).strftime(
@@ -360,7 +371,7 @@ Examples:
         print(f"  [2] Natural PFT : explicit fractions {args.pft_fractions}")
     else:
         print("  [2] Natural PFT : existing distribution normalized to 100 %")
-    print("  [3] Crop types  : all PCT_CFT = 0 %")
+    print("  [3] Crop types  : existing PCT_CFT distribution normalized to 100 %")
     print()
     print(f"Output: {out_path}")
 
