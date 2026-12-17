@@ -1,0 +1,22 @@
+run_static_file_generator.sh
+  s_f02b0dd03d895b::t_b0b6a15df93302 38-59
+  s_f02b0dd03d895b::t_9c954d6449a05c 310-334,337,340-352
+  s_f02b0dd03d895b::t_8369f01b42c7f8 71-89
+  s_f02b0dd03d895b::t_4e92ddd2aeb78d 107-126
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b0748c67d85741b90c4e77180c710773263adcda",
+  "prompts": {},
+  "sessions": {
+    "s_f02b0dd03d895b": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d81d0f63dffeNo9tzafdkLJMyZ",
+        "model": "deepseek-v4.1-flash-at-hzdr"
+      },
+      "human_author": "Johannes Keller <jo.keller@fz-juelich.de>"
+    }
+  }
+}
