@@ -12,7 +12,7 @@ Create all eCLM static files for a given grid in one go.
 Required arguments:
   --grid        Grid name (used in output filenames)
   --account     SLURM account/project
-  --partition   SLURM partition (e.g. mem192)
+  --partition   SLURM partition (e.g. dc-cpu on JURECA-DC)
 
 Grid type (default: rect):
   --grid-type   Grid type: rect, curv, or icos
@@ -35,6 +35,28 @@ For --grid-type curv (curvilinear):
 For --grid-type icos (icosahedral/triangular):
   --gridfile    Path to input ICON grid file (netCDF)
 
+Surface generation options (mksurfdata.pl-compatible names):
+  --mksurf-r RES          Resolution passed as -r (default: usrspec)
+  --mksurf-y YEAR         Simulation year(s) passed as -y (default: 2005)
+  --mksurf-ssp_rcp NAME   Scenario passed as -ssp_rcp
+  --mksurf-hirespft       Pass -hirespft (default)
+  --mksurf-no-hirespft    Omit -hirespft
+  --mksurf-no-crop        Pass -no-crop
+  --mksurf-inlandwet      Pass -inlandwet
+  --mksurf-merge_gis      Pass -merge_gis
+  --mksurf-vic            Pass -vic
+  --mksurf-glc            Pass -glc
+  --mksurf-glc_nec N      Pass -glc_nec N
+  --mksurf-fast_maps      Pass -fast_maps
+  --mksurf-debug          Pass -debug
+  --mksurf-pft_idx LIST   Pass -pft_idx LIST
+  --mksurf-pft_frc LIST   Pass -pft_frc LIST
+  --mksurf-soil_cly N     Pass -soil_cly N
+  --mksurf-soil_col N     Pass -soil_col N
+  --mksurf-soil_fmx N     Pass -soil_fmx N
+  --mksurf-soil_snd N     Pass -soil_snd N
+  --mksurf-dynpft FILE    Pass -dynpft FILE
+
 Environment variables:
   CSMDATA    Path to CLM raw data (required)
 EOF
@@ -46,6 +68,25 @@ GRIDNAME="" GRID_TYPE="rect"
 S_LAT="" N_LAT="" E_LON="" W_LON="" NX="" NY="" IMASK=1
 GRIDFILE="" LATVAR="lat" LONVAR="lon"
 ACCOUNT="" PARTITION=""
+MKSURF_R="usrspec"
+MKSURF_Y="2005"
+MKSURF_SSP_RCP=""
+MKSURF_HIRESPFT=1
+MKSURF_NO_CROP=0
+MKSURF_INLANDWET=0
+MKSURF_MERGE_GIS=0
+MKSURF_VIC=0
+MKSURF_GLC=0
+MKSURF_GLC_NEC=""
+MKSURF_FAST_MAPS=0
+MKSURF_DEBUG=0
+MKSURF_PFT_IDX=""
+MKSURF_PFT_FRC=""
+MKSURF_SOIL_CLY=""
+MKSURF_SOIL_COL=""
+MKSURF_SOIL_FMX=""
+MKSURF_SOIL_SND=""
+MKSURF_DYNPFT=""
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -63,6 +104,26 @@ while [[ $# -gt 0 ]]; do
         --lonvar)     LONVAR="$2";     shift 2 ;;
         --account)    ACCOUNT="$2";    shift 2 ;;
         --partition)  PARTITION="$2";  shift 2 ;;
+        --mksurf-r)            MKSURF_R="$2";            shift 2 ;;
+        --mksurf-y)            MKSURF_Y="$2";            shift 2 ;;
+        --mksurf-ssp_rcp)      MKSURF_SSP_RCP="$2";      shift 2 ;;
+        --mksurf-hirespft)     MKSURF_HIRESPFT=1;        shift ;;
+        --mksurf-no-hirespft)  MKSURF_HIRESPFT=0;        shift ;;
+        --mksurf-no-crop)      MKSURF_NO_CROP=1;         shift ;;
+        --mksurf-inlandwet)    MKSURF_INLANDWET=1;       shift ;;
+        --mksurf-merge_gis)    MKSURF_MERGE_GIS=1;       shift ;;
+        --mksurf-vic)          MKSURF_VIC=1;             shift ;;
+        --mksurf-glc)          MKSURF_GLC=1;             shift ;;
+        --mksurf-glc_nec)      MKSURF_GLC_NEC="$2";      shift 2 ;;
+        --mksurf-fast_maps)    MKSURF_FAST_MAPS=1;       shift ;;
+        --mksurf-debug)        MKSURF_DEBUG=1;           shift ;;
+        --mksurf-pft_idx)      MKSURF_PFT_IDX="$2";      shift 2 ;;
+        --mksurf-pft_frc)      MKSURF_PFT_FRC="$2";      shift 2 ;;
+        --mksurf-soil_cly)     MKSURF_SOIL_CLY="$2";     shift 2 ;;
+        --mksurf-soil_col)     MKSURF_SOIL_COL="$2";     shift 2 ;;
+        --mksurf-soil_fmx)     MKSURF_SOIL_FMX="$2";     shift 2 ;;
+        --mksurf-soil_snd)     MKSURF_SOIL_SND="$2";     shift 2 ;;
+        --mksurf-dynpft)       MKSURF_DYNPFT="$2";       shift 2 ;;
         -h|--help) usage ;;
         *) echo "Unknown argument: $1"; usage ;;
     esac
@@ -76,10 +137,7 @@ for var in GRIDNAME ACCOUNT PARTITION; do
     fi
 done
 
-if [[ -z "${CSMDATA:-}" ]]; then
-    echo "Error: CSMDATA environment variable must be set"
-    exit 1
-fi
+CSMDATA="${CSMDATA:-/p/data1/detectdata/CentralDB/projects/z04/working_directory}"
 
 # --- Validate grid-type-specific arguments ---
 case "$GRID_TYPE" in
@@ -106,6 +164,8 @@ case "$GRID_TYPE" in
         usage
         ;;
 esac
+
+source "$BASEDIR/jsc.2024_Intel.sh"
 
 CDATE="$(date +%y%m%d)"
 
@@ -247,17 +307,49 @@ if [[ ! -x "$MKSURFDATA_MAP" ]]; then
     (cd "$BASEDIR/mksurfdata/src" && gmake)
 fi
 
+MKSURF_ARGS=()
+if [[ "$MKSURF_R" == "usrspec" ]]; then
+    MKSURF_ARGS+=(-r usrspec -usr_gname "$GRIDNAME" -usr_gdate "$CDATE")
+else
+    MKSURF_ARGS+=(-r "$MKSURF_R")
+fi
+MKSURF_ARGS+=(-l "$CSMDATA" -allownofile -y "$MKSURF_Y")
+if [[ -n "$MKSURF_SSP_RCP" ]]; then MKSURF_ARGS+=(-ssp_rcp "$MKSURF_SSP_RCP"); fi
+if [[ "$MKSURF_HIRESPFT" -eq 1 ]]; then MKSURF_ARGS+=(-hirespft); fi
+if [[ "$MKSURF_NO_CROP" -eq 1 ]]; then MKSURF_ARGS+=(-no-crop); fi
+if [[ "$MKSURF_INLANDWET" -eq 1 ]]; then MKSURF_ARGS+=(-inlandwet); fi
+if [[ "$MKSURF_MERGE_GIS" -eq 1 ]]; then MKSURF_ARGS+=(-merge_gis); fi
+if [[ "$MKSURF_VIC" -eq 1 ]]; then MKSURF_ARGS+=(-vic); fi
+if [[ "$MKSURF_GLC" -eq 1 ]]; then MKSURF_ARGS+=(-glc); fi
+if [[ -n "$MKSURF_GLC_NEC" ]]; then MKSURF_ARGS+=(-glc_nec "$MKSURF_GLC_NEC"); fi
+if [[ "$MKSURF_FAST_MAPS" -eq 1 ]]; then MKSURF_ARGS+=(-fast_maps); fi
+if [[ "$MKSURF_DEBUG" -eq 1 ]]; then MKSURF_ARGS+=(-debug); fi
+if [[ -n "$MKSURF_PFT_IDX" ]]; then MKSURF_ARGS+=(-pft_idx "$MKSURF_PFT_IDX"); fi
+if [[ -n "$MKSURF_PFT_FRC" ]]; then MKSURF_ARGS+=(-pft_frc "$MKSURF_PFT_FRC"); fi
+if [[ -n "$MKSURF_SOIL_CLY" ]]; then MKSURF_ARGS+=(-soil_cly "$MKSURF_SOIL_CLY"); fi
+if [[ -n "$MKSURF_SOIL_COL" ]]; then MKSURF_ARGS+=(-soil_col "$MKSURF_SOIL_COL"); fi
+if [[ -n "$MKSURF_SOIL_FMX" ]]; then MKSURF_ARGS+=(-soil_fmx "$MKSURF_SOIL_FMX"); fi
+if [[ -n "$MKSURF_SOIL_SND" ]]; then MKSURF_ARGS+=(-soil_snd "$MKSURF_SOIL_SND"); fi
+if [[ -n "$MKSURF_DYNPFT" ]]; then MKSURF_ARGS+=(-dynpft "$MKSURF_DYNPFT"); fi
+
 (
     cd "$BASEDIR/mksurfdata"
-    ./mksurfdata.pl -r usrspec -usr_gname "$GRIDNAME" -usr_gdate "$CDATE" \
-        -l "$CSMDATA" -allownofile -y 2005 -hirespft
-        # -usr_mapdir "../mkmapdata/" -no-crop \
-        # -pft_idx 13 -pft_frc 100 -soil_cly 60 -soil_col 10 -soil_fmx 0.5 -soil_snd 40
+    ./mksurfdata.pl "${MKSURF_ARGS[@]}"
 )
 
-SURFFILE="$(find "$BASEDIR/mksurfdata" -maxdepth 1 -name "surfdata_${GRIDNAME}_*_c${CDATE}.nc" | head -1)"
-if [[ -z "$SURFFILE" ]]; then
-    echo "Error: Surface data file not created"
+if [[ "$MKSURF_DEBUG" -eq 1 ]]; then
+    echo "Step 4 debug mode complete; no surface file generated"
+    exit 0
+fi
+
+if [[ "$MKSURF_R" == "usrspec" ]]; then
+    SURF_PATTERN="surfdata_${GRIDNAME}_*_c${CDATE}.nc"
+else
+    SURF_PATTERN="surfdata_${MKSURF_R}_*_c${CDATE}.nc"
+fi
+SURFFILE="$(find "$BASEDIR/mksurfdata" -maxdepth 1 -name "$SURF_PATTERN" -printf '%T@ %p\n' | sort -nr | head -1 | cut -d' ' -f2-)"
+if [[ -z "$SURFFILE" || ! -f "$SURFFILE" ]]; then
+    echo "Error: Surface data file not created (pattern: $SURF_PATTERN)"
     exit 1
 fi
 echo "Step 4 complete: $SURFFILE"

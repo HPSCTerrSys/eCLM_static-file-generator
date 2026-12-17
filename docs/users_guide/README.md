@@ -10,7 +10,7 @@ the necessary compilations in this repository can be performed consistently. It 
 If you are on a [JSC](https://www.fz-juelich.de/en/ias/jsc) machine, it will be very useful to set this data path:
 
 ```
-export CSMDATA="/p/largedata2/detectdata/CentralDB/projects/z04"
+export CSMDATA="/p/data1/detectdata/CentralDB/projects/z04/working_directory"
 ```
 
 If not, you'll have to get the relevant raw data at the respective steps and either set `$CSMDATA` to a different path or replace it with your respective local directory.
@@ -27,6 +27,11 @@ individual step-by-step pages that follow are useful if you need more
 control over a single step or want to understand the workflow in
 detail.
 
+The `--partition` given below are for JURECA-DC: `dc-cpu` (128 cores,
+512 GiB per node) and `dc-cpu-devel` (same nodes, 2 h limit, quick
+turnaround for small tests). For very large domains or fine source
+grids use `dc-cpu-bigmem` (1 TiB per node).
+
 ### Rectilinear grid ###
 
 Provide the bounding box and resolution directly on the command line.
@@ -39,7 +44,7 @@ Example: Political NRW
     --slat 50.3 --nlat 52.5 \
     --wlon 5.9 --elon 9.5 \
     --nx 300 --ny 300 \
-    --account myproject --partition mem192
+    --account myproject --partition dc-cpu
 ```
 
 Example: ICOS site `DE-RuS` (single-point)
@@ -50,7 +55,7 @@ Example: ICOS site `DE-RuS` (single-point)
     --slat 50.860906 --nlat 50.870906 \
     --wlon 6.4421445 --elon 6.4521445 \
     --nx 1 --ny 1 \
-    --account myproject --partition batch
+    --account myproject --partition dc-cpu-devel
 ```
 
 Example: EUR-11. Note: Continental scale simulations should not use
@@ -62,7 +67,7 @@ rectilinear grids. This is just for reference.
     --slat 21.0 --nlat 72.0 \
     --wlon 330.0 --elon 62.0 \
     --nx 424 --ny 412 \
-    --account myproject --partition mem192
+    --account myproject --partition dc-cpu
 ```
 
 
@@ -78,7 +83,7 @@ for installation instructions).
     --grid EUR-11 \
     --grid-type curv \
     --gridfile $CSMDATA/detect_grid_specs/grids/EUR-11_444x432_grid_inclbrz13gp_v2.nc \
-    --account myproject --partition mem192
+    --account myproject --partition dc-cpu
 ```
 
 If your file uses different variable names for the coordinates, add
@@ -94,7 +99,7 @@ Provide an ICON grid file (e.g. obtained from
     --grid EUR-R13B05 \
     --grid-type icos \
     --gridfile $CSMDATA/detect_grid_specs/grids/EUR-R13B05_199920_grid_inclbrz_v2.nc \
-    --account myproject --partition mem192
+    --account myproject --partition dc-cpu
 ```
 
 ### Prerequisites and output ###
